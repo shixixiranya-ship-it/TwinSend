@@ -25,6 +25,7 @@ codesign --force --sign - "$mac"
 codesign --verify --deep --strict "$mac"
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false \
   -ldflags="-s -w -H=windowsgui" -o "$stage/TwinSend.exe" .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$stage/TwinSend-Agent.exe" .
 # ditto preserves the bundle layout and executable permissions.
 ditto -c -k --keepParent --norsrc "$mac" "$stage/TwinSend-macOS-arm64.zip"
 python3 - "$stage" <<'PY'
@@ -32,6 +33,7 @@ import pathlib, sys, zipfile
 stage = pathlib.Path(sys.argv[1])
 with zipfile.ZipFile(stage / 'TwinSend-Windows-x64.zip', 'w', zipfile.ZIP_DEFLATED) as z:
     z.write(stage / 'TwinSend.exe', 'TwinSend.exe')
+    z.write(stage / 'TwinSend-Agent.exe', 'TwinSend-Agent.exe')
     z.write('LICENSE', 'LICENSE.txt')
     z.write(stage / 'THIRD_PARTY.txt', 'THIRD_PARTY.txt')
 PY

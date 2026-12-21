@@ -33,7 +33,7 @@
       <section id="pair" hidden>
         <div class="hero">
           <h2>把两台电脑连起来</h2>
-          <p>只需配对一次。以后两边打开，就能互传文件、图片和文字。</p>
+          <p>配对后，一端的 AI 助手就能帮两台电脑传文件。也可手动发送或同步剪贴板。</p>
         </div>
         <div class="grid">
           <div class="card">
@@ -58,6 +58,22 @@
         </div>
       </section>
       <section id="desk" hidden>
+        <div class="card clipbar" id="aiBar">
+          <div class="badgeclip">
+            <svg viewBox="0 0 24 24">
+              <rect x="3" y="7" width="18" height="13" rx="4" />
+              <path d="M12 3v4M8 12v2m8-2v2m-6 3h4" />
+              <circle cx="12" cy="3" r="1" />
+            </svg>
+          </div>
+          <div class="clabel">
+            <h2>AI 助手 <span id="aiState"></span></h2>
+            <p id="aiHint"></p>
+            <small id="aiEvent"></small>
+          </div>
+          <button id="quickBox" class="alt" hidden>收发箱</button>
+          <button id="aiSetup">连接助手</button>
+        </div>
         <div class="card clipbar" id="clipbar">
           <div class="badgeclip">
             <svg viewBox="0 0 24 24">
@@ -137,9 +153,54 @@
         ><span id="foot">两端加密 · 默认不读取剪贴板</span>
       </div>
     </main>
+    <dialog id="aiPanel" aria-labelledby="aiTitle">
+      <div class="top">
+        <h2 id="aiTitle">AI 助手</h2>
+        <button class="quiet" id="aiDone">完成</button>
+      </div>
+      <p>
+        只需一台电脑接入助手。在另一台打开共享，助手就能帮你取回文档、查看截图，或把结果发过去。
+      </p>
+      <label class="switchrow"
+        ><span
+          ><b>本机助手</b
+          ><small>允许本机工具访问本机收发箱，并使用对方已共享的收发箱。</small></span
+        ><input id="agent" type="checkbox" role="switch"
+      /></label>
+      <label class="switchrow"
+        ><span
+          ><b>允许对端访问收发箱</b
+          ><small>对方可列出、读取和新增文件，无法覆盖或删除。此端无需安装 AI。</small></span
+        ><input id="share" type="checkbox" role="switch"
+      /></label>
+      <div class="boxInfo">
+        <b>本机 AI 收发箱</b>
+        <p>把愿意共享的文件放进这里。文件会保留，单个最多 32 MiB。请勿放入密码、密钥或敏感资料。</p>
+        <button id="openBox" class="alt">打开文件夹</button>
+      </div>
+      <details id="aiConnect">
+        <summary>在本机接入 AI 工具</summary>
+        <p>
+          选择客户端，将以下内容合并到其 MCP
+          配置中，保留已有设置。重启客户端后，试着问「对面收发箱里最新的文件是什么？」
+        </p>
+        <select aria-label="选择 AI 客户端" id="aiClient">
+          <option value="codex">Codex · config.toml</option>
+          <option value="json">Claude Code / Gemini CLI / Cursor · JSON</option>
+          <option value="vscode">VS Code · mcp.json</option>
+        </select>
+        <pre id="configText"></pre>
+        <button id="copyConfig" class="alt">复制配置</button>
+        <small>使用本地 MCP，无需在双机快传里填写模型密钥。移动程序后请更新路径。</small>
+      </details>
+      <p class="aiPrivacy">
+        开关按配对保存，关窗口后仍生效。助手读到的内容可能交给模型服务商。仅传文件时，助手只收到传输回执。
+      </p>
+      <p id="aiMessage" role="status"></p>
+    </dialog>
     <dialog id="settings">
       <div class="top">
-        <h2>设置 <small>v1.1.0</small></h2>
+        <h2>设置 <small>v1.2.0</small></h2>
         <button class="quiet" id="done">完成</button>
       </div>
       <div id="features">

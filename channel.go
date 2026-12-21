@@ -219,6 +219,10 @@ type app struct {
 	skipValid       bool
 	sendID          string
 	clipMu          sync.Mutex
+	agentMu         sync.Mutex
+	boxMu           sync.Mutex
+	agentRev        uint64
+	agentEvent      string
 }
 
 func newApp(base, dir string) *app {
@@ -241,11 +245,15 @@ type link struct {
 	baseline uint64
 	hints    chan struct{}
 	incoming *pendingClip
+	box      string
+	rpc      agentRPC
 }
 
 // reset is called with a.mu held. A generation invalidates stale connection attempts.
 func (a *app) reset() {
 	a.generation++
+	a.agentRev++
+	a.agentEvent = ""
 	a.syncRev++
 	a.notice = ""
 	a.sendID = ""
@@ -304,6 +312,9 @@ func (a *app) reconnect(ctx context.Context, p pairInfo, gen int) {
 			l.modern = c.(*tls.Conn).ConnectionState().NegotiatedProtocol == "twinsend/2"
 			l.hints = make(chan struct{}, 1)
 			a.link = l
+			if a.pair.Settings.Share {
+				l.box = id()
+			}
 			a.syncRev++
 			a.notice = ""
 			a.status = "online"
@@ -494,6 +505,10 @@ func (l *link) readLoop() {
 			return
 		}
 		switch h[0] {
+		case 'Q', 'R', 'U', 'Y':
+			if !l.modern || !l.agentFrame(h[0], d) {
+				return
+			}
 		case 'V', 'S':
 			if !l.modern || l.parent != nil || !l.control(h[0], d) {
 				return

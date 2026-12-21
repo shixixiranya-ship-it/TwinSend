@@ -545,6 +545,7 @@ dialog p {
   gap: 10px;
   align-items: center;
 }
+#aiState,
 #syncStatus {
   font-weight: 550;
   font-size: 12px;
@@ -554,6 +555,7 @@ dialog p {
   background: #f1f3f9;
 }
 .synced .badgeclip,
+.synced #aiState,
 .synced #syncStatus {
   background: #dcf9ec;
   color: var(--green);
@@ -653,5 +655,72 @@ dialog p {
   }
   .clipbar button {
     padding: 8px 12px;
+  }
+}
+
+#aiPanel {
+  max-width: min(94vw, 500px);
+  width: 100%;
+  max-height: 90vh;
+  overflow: auto;
+}
+#aiPanel .top {
+  margin-bottom: 10px;
+}
+#aiPanel .boxInfo {
+  background: #f5f7fb;
+  border-radius: 14px;
+  margin: 16px 0;
+  padding: 15px;
+}
+#aiPanel summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--blue);
+  padding: 6px 0;
+}
+#aiPanel select {
+  width: 100%;
+  background: white;
+  border: 1px solid var(--line);
+  font: inherit;
+  border-radius: 9px;
+  padding: 8px;
+}
+#aiPanel pre {
+  font:
+    12px/1.6 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f5f7fb;
+}
+#aiPanel details small {
+  display: block;
+  margin-top: 10px;
+}
+#aiPanel .aiPrivacy {
+  font-size: 13px;
+  margin: 14px 0 0;
+}
+#aiEvent {
+  display: block;
+  overflow-wrap: anywhere;
+}
+#aiMessage {
+  color: var(--green);
+  margin-bottom: 0;
+}
+@media (max-width: 620px) {
+  #aiBar {
+    flex-wrap: wrap;
+  }
+  #aiBar .clabel {
+    flex: 1 0 78%;
+  }
+  #aiBar button {
+    flex: 1 0 42%;
   }
 }

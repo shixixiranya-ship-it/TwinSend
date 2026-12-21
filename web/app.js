@@ -145,7 +145,7 @@ document.ondrop = (e) => {
     toast("请先将文件夹压缩，再拖进来");
     return;
   }
-  if ($("settings").open || $("desk").hidden) return;
+  if (document.querySelector("dialog[open]") || $("desk").hidden) return;
   if (busy) {
     toast("正在传输，请稍后再拖入");
     return;
@@ -157,7 +157,8 @@ document.ondrop = (e) => {
   } else if (files.length > before) toast("已加入草稿，点击发送即可");
 };
 document.onpaste = (e) => {
-  if ($("desk").hidden || busy || $("settings").open || !e.clipboardData) return;
+  if ($("desk").hidden || busy || document.querySelector("dialog[open]") || !e.clipboardData)
+    return;
   if (e.clipboardData.files.length) {
     e.preventDefault();
     add(e.clipboardData.files, true);
@@ -181,7 +182,7 @@ document.onkeydown = (e) => {
     !e.isComposing &&
     (e.metaKey || e.ctrlKey) &&
     e.key === "Enter" &&
-    !$("settings").open &&
+    !document.querySelector("dialog[open]") &&
     !$("desk").hidden
   ) {
     e.preventDefault();
@@ -382,11 +383,84 @@ function secret(v) {
   $("show").hidden = !!v || !info.creator || ready();
 }
 let changing = false;
+let command;
+function showConfig() {
+  if (!command) return;
+  const client = $("aiClient").value;
+  const config =
+    client === "vscode"
+      ? { servers: { twinsend: { type: "stdio", ...command } } }
+      : { mcpServers: { twinsend: command } };
+  $("configText").textContent =
+    client === "codex"
+      ? "[mcp_servers.twinsend]\ncommand = " +
+        JSON.stringify(command.command) +
+        '\nargs = ["--mcp"]\ntool_timeout_sec = 135'
+      : JSON.stringify(config, null, 2);
+}
+$("aiSetup").onclick = ui(async () => {
+  $("aiMessage").textContent = "";
+  $("aiPanel").showModal();
+  command = await (await call("config")).json();
+  showConfig();
+});
+$("aiDone").onclick = () => $("aiPanel").close();
+$("aiClient").onchange = showConfig;
+$("copyConfig").onclick = ui(async () => {
+  if (!command) return;
+  try {
+    await navigator.clipboard.writeText($("configText").textContent);
+    $("aiMessage").textContent = "已复制配置。合并后请重启助手。";
+  } catch {
+    $("aiMessage").textContent = "请手动选中上方配置并复制。";
+  }
+});
+$("quickBox").onclick = $("openBox").onclick = ui(async () => {
+  try {
+    await call("box", "");
+  } catch (e) {
+    $("aiMessage").textContent = e.message;
+    throw e;
+  }
+});
+for (const key of ["agent", "share"]) $(key).onchange = (e) => setOption(key, e.target.checked);
+function agentUI(v) {
+  const p = v.prefs,
+    linked = p.agent && v.peerShare && ready();
+  for (const key of ["agent", "share"]) {
+    $(key).checked = !!p[key];
+    $(key).disabled = changing;
+  }
+  $("aiBar").classList.toggle("synced", linked || p.share);
+  $("aiState").textContent = linked
+    ? p.share
+      ? "双向授权"
+      : "可访问对端"
+    : p.share
+      ? "已共享"
+      : p.agent
+        ? "本机已授权"
+        : "未开启";
+  $("aiHint").textContent = linked
+    ? "可让助手读取对方的文档、取回文件或发送结果。"
+    : p.agent
+      ? ready()
+        ? "请在对方 1.2 及以上版本开启「允许对端访问收发箱」。"
+        : "等待对方上线。本机收发箱可用。"
+      : p.share
+        ? "已允许配对电脑访问此收发箱。此端无需安装助手。"
+        : "一端接入助手，帮你从另一台取文件、读截图、发结果。";
+  $("aiEvent").textContent = v.agentEvent || "";
+  $("quickBox").hidden = !p.agent && !p.share;
+  $("aiSetup").textContent = p.agent || p.share ? "管理权限" : "连接助手";
+}
 function syncUI(v, first) {
   const p = v.prefs;
   const on = p.sync && v.peerSync && ready();
   const hot = v.os === "darwin" ? "⌥ ⌘ K" : "Ctrl + Alt + K";
   $("features").hidden = first;
+  agentUI(v);
+  if (first) $("aiPanel").close();
   $("clipbar").classList.toggle("synced", on);
   $("syncStatus").textContent = on ? "同步中" : p.sync ? "等待对方" : "已关闭";
   $("clipHint").textContent = !v.clipSupported
@@ -424,7 +498,9 @@ function syncUI(v, first) {
     ? "关闭窗口后保留在" +
       (v.os === "darwin" ? "菜单栏" : "系统托盘") +
       (v.hotkey ? "，按 " + hot + " 呼出。" : "。快捷键未注册，请点击图标打开。")
-    : "页面关闭约 6 分钟后自动退出。";
+    : p.agent || p.share
+      ? "AI 授权期间保持运行，请使用退出程序结束。"
+      : "页面关闭约 6 分钟后自动退出。";
 }
 async function setOption(key, value) {
   if (changing) return;
@@ -447,8 +523,25 @@ async function setOption(key, value) {
       )
     )
       return;
+    if (
+      value &&
+      key === "agent" &&
+      !confirm(
+        "允许本机工具访问此配对的收发箱？助手读取的内容可能发送给模型服务商。设置会保留，可随时关闭。",
+      )
+    )
+      return;
+    if (
+      value &&
+      key === "share" &&
+      !confirm(
+        "允许配对电脑随时列出、读取和新增本机 AI 收发箱里的文件？共享会在重启后保留，关闭开关可撤销。",
+      )
+    )
+      return;
     await call("options", JSON.stringify({ key, value }));
   } catch (e) {
+    $("aiMessage").textContent = e.message;
     $("optionError").textContent = e.message;
     toast(e.message);
   } finally {

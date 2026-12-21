@@ -8,3 +8,5 @@ Changes to pairing or framing should document compatibility with the previous ve
 - Describe the platform and tested behavior in the pull request. For UI changes, use synthetic examples in screenshots. Keep personal data, pairing files and system inventory out of reports.
 
 Contributions are distributed under the [MIT license](LICENSE).
+
+Keep the assistant bridge scoped to the paired exchange folder. Preserve independent local and peer permissions. Use generated fixtures and temporary profiles for testing. Verify both direct and relayed requests, interrupted writes, unpairing and backward compatibility. Never use a personal session, clipboard or model account for automated tests.

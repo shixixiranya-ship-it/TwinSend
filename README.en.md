@@ -4,6 +4,12 @@
 
 TwinSend pairs two computers for sending text, screenshots and files across networks. The interface is in Simplified Chinese. Both computers must be online. Clipboard sync is off by default. Manual file drops send immediately in the drop zone.
 
+## One assistant, two computers
+
+With v1.2 on both computers, enable **本机助手** on the computer running a local AI client and **允许对端访问收发箱** on its peer. Only the first computer needs an assistant. Put files into the paired exchange folder. Ask your agent to pull a report, review a screenshot or send a summary back. File copies return a receipt without returning the file contents to the model. Both permissions default to off.
+
+[Agent setup and tool reference](docs/agents.md) covers MCP stdio, JSON CLI, limits and examples. Extract the entire Windows archive, launch TwinSend.exe and keep TwinSend-Agent.exe beside it for local assistant use. The MCP integration cannot browse arbitrary folders, read the system clipboard or run commands.
+
 ## Get started
 
 1. Download the archive for each computer from [Releases](https://github.com/shixixiranya-ship-it/TwinSend/releases). Check the SHA-256 sums before extracting. macOS 14+ on Apple silicon uses an ad hoc signed app without notarization. Windows x64 uses an unsigned portable executable. You can also build from source.
@@ -34,4 +40,4 @@ go vet ./...
 go build -trimpath -o TwinSend .
 ```
 
-On Windows use `go build -trimpath -ldflags="-s -w -H=windowsgui" -o TwinSend.exe .` instead. On Apple silicon with Go, Xcode Command Line Tools and Python 3, `./build.sh` packages both platforms under `dist/`. Include [LICENSE](LICENSE) and third-party notices with redistributions.
+On Windows use `go build -trimpath -ldflags="-s -w -H=windowsgui" -o TwinSend.exe .` and `go build -trimpath -ldflags="-s -w" -o TwinSend-Agent.exe .`. On Apple silicon with Go, Xcode Command Line Tools and Python 3, `./build.sh` packages both platforms under `dist/`. Include [LICENSE](LICENSE) and third-party notices with redistributions.

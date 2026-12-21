@@ -75,6 +75,19 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "请从程序图标重新打开", 403)
 		return
 	}
+	if path == "/api/agent" && r.Method == "POST" {
+		a.agentHTTP(w, r)
+		return
+	}
+	if path == "/api/box" && r.Method == "POST" {
+		a.openBoxUI(w)
+		return
+	}
+	if path == "/api/config" && r.Method == "GET" {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(agentConfig())
+		return
+	}
 	if path == "/api/options" && r.Method == "POST" {
 		a.options(w, r)
 		return
@@ -299,6 +312,9 @@ func main() {
 		home = os.Getenv("LOCALAPPDATA")
 	}
 	dir := filepath.Join(home, "TwinSend")
+	if len(os.Args) > 1 && (os.Args[1] == "--mcp" || os.Args[1] == "--agent") {
+		os.Exit(runAgent(dir, os.Args[1:]))
+	}
 	if os.MkdirAll(dir, 0700) != nil {
 		return
 	}
@@ -370,7 +386,7 @@ loop:
 			break loop
 		case <-tick.C:
 			a.mu.Lock()
-			expired := time.Since(a.last) > 6*time.Minute
+			expired := !a.pair.Settings.Share && !a.pair.Settings.Agent && time.Since(a.last) > 6*time.Minute
 			for _, it := range a.items {
 				if it.Status == "moving" {
 					expired = false

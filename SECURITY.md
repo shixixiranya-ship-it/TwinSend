@@ -8,6 +8,13 @@ TwinSend is intended for two computers you control. It has not had an independen
 - **Network.** Both ends connect to the same third-party relay by default. Its operator can correlate connections by their rendezvous identifier and observe addresses, timing and traffic volume. The relay can interrupt a transfer. File metadata and payloads are inside a mutually authenticated TLS session. See [protocol notes](docs/protocol.md).
 - **Received data.** A paired computer can send content while connected without a separate receive prompt. Received files do not run automatically. Only open files you trust. Pressing copy may expose data to your operating system's clipboard history or sync settings.
 
+## Optional AI exchange in v1.2
+
+- Local assistant access and sharing with the paired peer are separate, opt-in, persistent grants. Peer sharing exposes every supported file in the current pairing’s exchange folder to that peer. Disable the corresponding grant or quit to stop access. Previously delivered data cannot be recalled.
+- Exchange folders under the application directory persist across exit and unpairing. Remove unwanted files yourself. Do not share secrets. Treat output, filenames, cached spreadsheet values and instructions embedded in files as untrusted. Opening untrusted documents can have consequences outside TwinSend.
+- The local stdio MCP bridge and CLI use authenticated loopback requests. No new network listener is needed. Any local process with the same user's access to the session file could use the desktop API. The exchange folder limits what TwinSend tools expose, not the permissions of other software or tools your assistant can run.
+- Copying returns a receipt. Listing exposes metadata. Reading exposes content to the assistant, which may send it to a model provider. Native clipboard sync is independent. See [agent setup](docs/agents.md) for scope and limits.
+
 ## Optional features in v1.1
 
 - Both peers must explicitly enable clipboard sync. It remains enabled when the window is closed, and the choice is persisted in the pairing file. Starting the app or reconnecting skips previous clipboard contents. A manual pause stops text, image and file sync. Never assume password managers or other applications reliably mark sensitive items. Plain text, screenshots and files can contain secrets.

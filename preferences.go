@@ -8,9 +8,11 @@ import (
 	"runtime"
 )
 
-const version = "1.1.0"
+const version = "1.2.0"
 
 type preferences struct {
+	Agent      bool `json:"agent"`
+	Share      bool `json:"share"`
 	Sync       bool `json:"sync"`
 	Files      bool `json:"files"`
 	RelayOnly  bool `json:"relayOnly"`
@@ -18,6 +20,7 @@ type preferences struct {
 }
 
 type capabilities struct {
+	Box    string `json:",omitempty"`
 	Sync   bool
 	Files  bool
 	Direct bool
@@ -41,6 +44,7 @@ func (a *app) viewLocked() map[string]any {
 		"version": version, "state": a.status, "os": runtime.GOOS, "creator": a.pair.Creator,
 		"prefs": a.pair.Settings, "direct": a.direct != nil, "desktop": a.desktop, "hotkey": a.hotkey,
 		"clipSupported": a.board != nil, "modern": l != nil && l.modern,
+		"peerShare": len(peer.Box) == 32, "agentEvent": a.agentEvent,
 		"peerSync": peer.Sync, "peerFiles": peer.Files, "notice": a.notice,
 	}
 }
@@ -63,6 +67,20 @@ func (a *app) options(w http.ResponseWriter, r *http.Request) {
 	v := *req.Value
 	p := a.pair.Settings
 	switch req.Key {
+	case "agent", "share":
+		if v {
+			root, err := a.openBoxLocked()
+			if err != nil {
+				http.Error(w, err.Error(), 409)
+				return
+			}
+			root.Close()
+		}
+		if req.Key == "agent" {
+			p.Agent = v
+		} else {
+			p.Share = v
+		}
 	case "sync":
 		if v && a.board == nil {
 			http.Error(w, "当前平台没有剪贴板支持", 409)
@@ -112,12 +130,19 @@ func (a *app) applyLocked(p preferences) bool {
 	if !ok {
 		os.Remove(path + ".next")
 		// Fail closed for this session even if saving a pause fails.
-		if p.Sync || !a.pair.Settings.Sync {
+		old := a.pair.Settings
+		if !(old.Sync && !p.Sync || old.Share && !p.Share || old.Agent && !p.Agent) {
 			return false
 		}
 	}
 	old := a.pair.Settings
 	a.pair = next
+	if old.Agent != p.Agent {
+		a.agentRev++
+	}
+	if old.Share != p.Share || old.Agent != p.Agent {
+		a.agentEvent = ""
+	}
 	if old.Sync != p.Sync || old.Files != p.Files {
 		a.syncRev++
 		a.notice = ""
@@ -129,7 +154,13 @@ func (a *app) applyLocked(p preferences) bool {
 				l.baseline = a.board.sequence()
 			}
 		}
-		if old.RelayOnly != p.RelayOnly || old.Sync != p.Sync || old.Files != p.Files {
+		if old.Share != p.Share {
+			l.box = ""
+			if p.Share {
+				l.box = id()
+			}
+		}
+		if old.Share != p.Share || old.RelayOnly != p.RelayOnly || old.Sync != p.Sync || old.Files != p.Files {
 			select {
 			case l.hints <- struct{}{}:
 			default:
@@ -145,7 +176,7 @@ func (a *app) applyLocked(p preferences) bool {
 func (l *link) localLocked() capabilities {
 	a := l.a
 	p := a.pair.Settings
-	return capabilities{Sync: p.Sync && a.board != nil, Files: p.Files && p.Sync && a.board != nil, Direct: a.p2p && !p.RelayOnly, Epoch: l.seq}
+	return capabilities{Box: l.box, Sync: p.Sync && a.board != nil, Files: p.Files && p.Sync && a.board != nil, Direct: a.p2p && !p.RelayOnly, Epoch: l.seq}
 }
 
 func (l *link) featureLoop() {
