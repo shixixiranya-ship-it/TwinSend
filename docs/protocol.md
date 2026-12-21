@@ -1,0 +1,18 @@
+# TwinSend v1
+
+This document describes the released client. The wire protocol is separate from the standard Magic Wormhole application protocol.
+
+1. The creator generates 16 random bytes and displays unpadded Base32. The joining side removes spacing and hyphens, normalizes case and checks the canonical encoding. Both persist their role and the same code.
+2. HKDF-SHA256 derives separate values for the relay rendezvous and the two endpoint identities. The two clients open outbound TCP connections to a compatible [transit relay](https://github.com/magic-wormhole/magic-wormhole-transit-relay) using distinct random side identifiers. After matching, the relay forwards bytes.
+3. The creator acts as TLS server and the joiner as TLS client. Both use TLS 1.3, require a certificate from the other role and compare the complete peer certificate with the expected one. Both exchange the four bytes `TS01` within TLS.
+4. Each encrypted frame has a one-byte type, a four-byte big-endian payload length and up to 65,536 bytes of data. One transfer is allowed per direction at a time. Acknowledgements and heartbeats can interleave with data.
+
+| Type | Payload |
+| --- | --- |
+| H | JSON object with ID, Kind, Name and Size |
+| D | Nonempty file chunk |
+| E | SHA-256 digest of the complete payload |
+| A | Transfer ID acknowledged by the receiver |
+| P | Empty heartbeat |
+
+Incoming bytes are written to a temporary file with a locally generated name. A file becomes available only after length and digest checks and a successful close. An acknowledgement means the receiver accepted the temporary copy. It does not mean the user saved the file permanently. On disconnect the receiver removes an incomplete file. Incomplete transfers do not resume.

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>双机快传</title>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="logo">
+          <svg style="width: 29px; height: 29px; stroke-width: 2.2" viewBox="0 0 28 28">
+            <path stroke="#9cebcf" d="M4 9h19m-6-6 6 6-6 6" />
+            <path stroke="#fff" d="M24 19H5m6 6-6-6 6-6" />
+          </svg>
+        </div>
+        <h1>双机快传</h1>
+        <small class="device" id="self"></small>
+        <div class="end" id="status" role="status">启动中</div>
+        <button class="quiet" id="tools" aria-label="设置和退出">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 7h4m4 0h10M3 17h10m4 0h4" />
+            <circle cx="9" cy="7" r="2.4" />
+            <circle cx="15" cy="17" r="2.4" /></svg
+          ><span>设置</span>
+        </button>
+      </header>
+      <section id="closed" class="card" hidden>
+        <h2>本机程序已关闭</h2>
+        <p>请双击「双机快传」重新打开。</p>
+      </section>
+      <section id="pair" hidden>
+        <div class="hero">
+          <h2>把两台电脑连起来</h2>
+          <p>只需配对一次。以后两边打开，就能互传文件、图片和文字。</p>
+        </div>
+        <div class="grid">
+          <div class="card">
+            <div class="num">1</div>
+            <h2>在第一台电脑创建配对</h2>
+            <p>点击下方按钮生成私人配对码。只在自己的另一台电脑上输入，不要分享给别人。</p>
+            <button id="create">生成配对码</button>
+          </div>
+          <div class="card">
+            <div class="num">2</div>
+            <h2>在第二台电脑加入</h2>
+            <p>把第一台电脑显示的 26 位配对码输入这里。</p>
+            <input
+              id="key"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="粘贴或输入配对码"
+              aria-label="配对码"
+              maxlength="100"
+            /><button id="join" class="alt">连接另一台电脑</button>
+          </div>
+        </div>
+      </section>
+      <section id="desk" hidden>
+        <div class="card" id="wait">
+          <div class="row">
+            <div>
+              <h3 id="waitTitle"></h3>
+              <p id="waitText"></p>
+            </div>
+            <button class="alt" id="show" hidden>显示配对码</button>
+          </div>
+          <div class="row" id="pairkey" hidden>
+            <code id="secret"></code>
+            <div class="btns">
+              <button id="copykey">复制配对码</button><button class="quiet" id="hide">隐藏</button>
+            </div>
+          </div>
+        </div>
+        <div class="grid">
+          <div class="card">
+            <div class="top">
+              <h2 class="label">
+                <svg viewBox="0 0 24 24"><path d="M21 3 3 10l8 3 3 8ZM11 13 21 3" /></svg
+                ><span id="dest">发送</span>
+              </h2>
+              <button class="quiet" id="reset">清空草稿</button>
+            </div>
+            <input type="file" multiple id="picker" hidden />
+            <button id="drop">
+              <svg viewBox="0 0 24 24">
+                <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3M7 9l5-5 5 5M12 4v12" /></svg
+              >拖入文件，或点此选择<small>支持多选，也可直接粘贴截图</small>
+            </button>
+            <div id="files"></div>
+            <div class="row">
+              <label for="message"><b>文字</b></label
+              ><small id="paste"></small>
+            </div>
+            <textarea
+              id="message"
+              rows="4"
+              placeholder="输入或粘贴想发给另一台电脑的内容…"
+            ></textarea>
+            <div class="row">
+              <small id="shortcut"></small><button id="send" disabled>发送</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="top">
+              <h2 class="label">
+                <svg viewBox="0 0 24 24"><path d="M3 13 6 4h12l3 9v7H3zm0 0h5l2 3h4l2-3h5" /></svg
+                >传输记录
+              </h2>
+              <button class="quiet" id="clear">清除记录</button>
+            </div>
+            <div id="list"></div>
+            <p style="margin-top: 8px">收到的内容暂存在本机，退出前请保存。</p>
+          </div>
+        </div>
+      </section>
+      <div class="under" id="note">
+        <svg viewBox="0 0 24 24">
+          <rect x="5" y="10" width="14" height="11" rx="2.5" />
+          <path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg
+        >两端加密，经中继传输。只在你主动发送时传出，不自动读取剪贴板。
+      </div>
+    </main>
+    <dialog id="settings">
+      <div class="top">
+        <h2>连接与存储</h2>
+        <button class="quiet" id="done">完成</button>
+      </div>
+      <p>
+        两台电脑需要同时在线。配对码以明文保存在各自的用户目录中，请像密码一样保管。换设备时，请在两端解除配对，再创建新码。
+      </p>
+      <p>
+        默认通过 Magic Wormhole 公共中继传输。中继可见网络地址、连接时间和流量大小，文件名及内容通过
+        TLS 1.3 加密。网络限制可能影响速度和连接。
+      </p>
+      <p>
+        单文件最多 1 GiB，单条文字最多 4 MiB。每端暂收 3 GiB，最多 250 条记录。关闭窗口约 6
+        分钟后程序自动退出，临时收件随正常退出清除。已保存到下载目录的文件会保留。
+      </p>
+      <div class="row">
+        <button id="unpair" class="danger">解除本机配对</button
+        ><button id="quit" class="end alt">退出程序</button>
+      </div>
+    </dialog>
+    <div id="tip" role="status" hidden></div>
+    <script src="/app.js"></script>
+  </body>
+</html>
