@@ -74,7 +74,8 @@ function update() {
     : files.length
       ? "发送 " + files.length + " 个文件" + ($("message").value ? "和文字" : "")
       : "发送";
-  for (const n of ["drop", "message", "reset", "picker"]) $(n).disabled = busy;
+  $("reset").hidden = !files.length && !$("message").value;
+  for (const n of ["drop", "message", "reset", "picker", "pasteNow"]) $(n).disabled = busy;
 }
 function clearFiles() {
   for (let url of thumb.values()) URL.revokeObjectURL(url);
@@ -123,6 +124,7 @@ function add(list, clip = false) {
     );
   }
   showFiles();
+  $("message").focus();
 }
 $("drop").onclick = () => $("picker").click();
 $("picker").onchange = (e) => {
@@ -132,7 +134,10 @@ $("picker").onchange = (e) => {
 document.ondragover = (e) => {
   if (e.dataTransfer.types.includes("Files")) {
     e.preventDefault();
-    document.body.classList.toggle("drag", $("drop").contains(e.target));
+    document.body.classList.toggle(
+      "drag",
+      !$("desk").hidden && !document.querySelector("dialog[open]"),
+    );
   }
 };
 document.ondragleave = (e) => {
@@ -162,16 +167,62 @@ document.onpaste = (e) => {
   if (e.clipboardData.files.length) {
     e.preventDefault();
     add(e.clipboardData.files, true);
-  } else if (e.target !== $("message")) {
+  } else {
     const msg = e.clipboardData.getData("text/plain");
     if (!msg) return;
     e.preventDefault();
-    const m = $("message");
-    m.focus();
-    m.setRangeText(msg, m.selectionStart, m.selectionEnd, "end");
-    update();
+    insertText(msg);
   }
 };
+function insertText(msg) {
+  const m = $("message");
+  m.focus();
+  const between =
+    m.selectionStart === m.value.length &&
+    m.value &&
+    !m.value.endsWith("\n") &&
+    !msg.startsWith("\n");
+  m.setRangeText((between ? "\n" : "") + msg, m.selectionStart, m.selectionEnd, "end");
+  m.scrollTop = m.scrollHeight;
+  update();
+}
+$("pasteNow").onclick = ui(async () => {
+  const hint = info.os === "darwin" ? "⌘ V" : "Ctrl V";
+  const focus = $("message");
+  const start = info.creator;
+  try {
+    const items = await navigator.clipboard.read();
+    const images = [],
+      parts = [];
+    for (const item of items) {
+      const type = item.types.find((t) => /^image\/(png|jpeg|gif|webp)$/.test(t));
+      if (type) {
+        const blob = await item.getType(type);
+        images.push(
+          new File([blob], "截图-" + stamp() + "-" + (images.length + 1) + "." + type.slice(6), {
+            type,
+          }),
+        );
+      } else if (item.types.includes("text/plain")) {
+        parts.push(await (await item.getType("text/plain")).text());
+      }
+    }
+    if (
+      busy ||
+      finished ||
+      $("desk").hidden ||
+      start !== info.creator ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    if (images.length) add(images);
+    if (parts.length) insertText(parts.join("\n"));
+    if (!images.length && !parts.length) toast("未找到文字或图片。文件可直接拖入窗口。");
+  } catch {
+    focus.focus();
+    toast("请按 " + hint + " 粘贴，或把文件拖入窗口。");
+  }
+});
 $("reset").onclick = () => {
   $("message").value = "";
   clearFiles();
@@ -220,10 +271,11 @@ async function sendDraft(offset, dropOnly) {
       thumb.delete(f);
       showFiles();
     }
-    toast("对方已收齐");
+    scrollEnd();
   } finally {
     busy = false;
     update();
+    $("message").focus();
     poll();
   }
 }
@@ -269,6 +321,91 @@ function imageType(row) {
     row.name.split(".").pop().toLowerCase()
   ];
 }
+let choosing = false,
+  following = true,
+  copying = false;
+const selected = new Set();
+const received = () =>
+  (info.items || []).filter((row) => !row.sent && row.status === "ready").reverse();
+function scrollEnd() {
+  following = true;
+  $("list").scrollTop = $("list").scrollHeight;
+  $("jump").hidden = true;
+}
+$("list").onscroll = () => {
+  const n = $("list");
+  following = n.scrollHeight - n.scrollTop - n.clientHeight < 40;
+  if (following) $("jump").hidden = true;
+};
+$("jump").onclick = scrollEnd;
+$("zoomClose").onclick = () => $("zoom").close();
+$("zoom").onclose = () => $("large").removeAttribute("src");
+function pick() {
+  const all = received(),
+    current = new Set(all.map((r) => r.id));
+  for (const id of selected) if (!current.has(id)) selected.delete(id);
+  if (!all.length) choosing = false;
+  if (!choosing) selected.clear();
+  $("select").disabled = !all.length;
+  $("select").textContent = choosing ? "取消多选" : "多选";
+  $("selection").hidden = !choosing;
+  $("all").textContent = selected.size === all.length ? "全不选" : "全选";
+  $("selectedCount").textContent = "已选 " + selected.size + " 项";
+  const text = all.filter((r) => selected.has(r.id)).every((r) => r.kind === "text");
+  $("copyBatch").textContent = !selected.size ? "复制所选" : text ? "合并复制文字" : "复制为文件";
+  $("copyBatch").disabled = copying || !selected.size;
+  $("list").classList.toggle("choosing", choosing);
+  for (const { el } of seen.values()) {
+    const n = el.querySelector("input");
+    if (n) {
+      n.checked = selected.has(n.value);
+      el.classList.toggle("chosen", n.checked);
+    }
+  }
+}
+$("select").onclick = () => {
+  choosing = !choosing;
+  pick();
+};
+$("all").onclick = () => {
+  const all = received();
+  if (selected.size === all.length) selected.clear();
+  else for (const row of all) selected.add(row.id);
+  pick();
+};
+async function copyReceived(rows) {
+  if (copying || !rows.length) return;
+  copying = true;
+  pick();
+  try {
+    const text = rows.every((r) => r.kind === "text");
+    if (!info.clipSupported && text) {
+      const parts = await Promise.all(
+        rows.map(async (row) => (await call("data/" + row.id)).text()),
+      );
+      await copy(parts.join("\n"));
+    } else {
+      await call(
+        "copy",
+        JSON.stringify({ ids: rows.map((r) => r.id), mode: text ? "text" : "files" }),
+      );
+      toast(
+        text
+          ? "文字已复制，可以粘贴了"
+          : "已复制 " +
+              rows.length +
+              " 个文件，去" +
+              (info.os === "darwin" ? "访达" : "资源管理器") +
+              "粘贴",
+      );
+    }
+    choosing = false;
+  } finally {
+    copying = false;
+    pick();
+  }
+}
+$("copyBatch").onclick = ui(() => copyReceived(received().filter((r) => selected.has(r.id))));
 function record(row) {
   const e = make("article", "entry" + (row.sent ? " sent" : "")),
     head = make("div", "meta");
@@ -277,23 +414,38 @@ function record(row) {
     minute: "2-digit",
     hour12: false,
   });
+  const complete = row.status === "ready";
+  const incoming = !row.sent && complete;
   const status =
     row.status === "moving"
-      ? Math.floor((row.done * 100) / Math.max(row.size, 1)) + "%"
-      : row.status === "failed"
+      ? Math.floor((row.done * 100) / Math.max(1, row.size)) + "%"
+      : !complete
         ? "未完成"
         : row.sent
-          ? "对方已收齐"
+          ? "已送达"
           : "已接收";
-  head.append(
-    make("b", "direction", row.sent ? "发出" : "收到"),
-    make("span", "", ts),
-    make("span", "", size(row.size)),
-    make("span", "end", status),
-  );
+  if (incoming) {
+    const toggle = make("input");
+    toggle.type = "checkbox";
+    toggle.value = row.id;
+    toggle.setAttribute("aria-label", "选择" + row.name);
+    toggle.onchange = () => {
+      if (toggle.checked) selected.add(row.id);
+      else selected.delete(row.id);
+      pick();
+    };
+    head.append(toggle);
+    e.onclick = (ev) => {
+      if (choosing && !ev.target.closest("input,button,a")) toggle.click();
+    };
+  }
+  head.append(make("b", "direction", row.sent ? "本机" : "对方"), make("time", "", ts));
+  if (row.kind !== "text") head.append(make("span", "", size(row.size)));
+  head.append(make("span", "outcome", status));
   e.append(head);
   const actions = make("div", "actions");
-  if (row.kind !== "text" || row.status !== "ready" || row.sent)
+  const preview = complete && (!row.sent || row.preview);
+  if (row.kind !== "text" || !preview)
     e.append(make("strong", "", row.kind === "text" ? "文字消息" : row.name));
   if (row.status === "moving") {
     const bar = make("progress");
@@ -301,45 +453,62 @@ function record(row) {
     bar.value = row.done;
     e.append(bar);
   }
-  if (!row.sent && row.status === "ready") {
-    if (row.kind === "text") {
-      const msg = make("p", "", "正在读取…");
-      e.append(msg);
-      call("data/" + row.id)
-        .then((r) => r.text())
-        .then((s) => {
-          msg.textContent = s.length > 3500 ? s.slice(0, 3500) + "…（复制可获取全文）" : s;
-          action(actions, "复制文字", () => copy(s));
-        })
-        .catch(() => (msg.textContent = "请保存到本机后查看"));
-    }
-    if (
-      row.kind === "image" &&
-      row.size <= 16 * 1024 * 1024 &&
-      /^(png|jpeg|gif|webp)$/.test(imageType(row))
-    ) {
-      const img = make("img", "preview");
-      img.alt = "";
-      e.append(img);
-      call("data/" + row.id)
-        .then((r) => r.arrayBuffer())
-        .then((data) => {
-          if (!e.isConnected) return;
-          const url = URL.createObjectURL(new Blob([data], { type: "image/" + imageType(row) }));
-          toFree.set(row.id, url);
-          img.src = url;
-        })
-        .catch(() => img.remove());
-      if (navigator.clipboard?.write && window.ClipboardItem)
-        action(actions, "复制图片", async () => {
-          try {
-            await navigator.clipboard.write([new ClipboardItem({ "image/png": picture(row) })]);
-            toast("已复制图片");
-          } catch {
-            toast("浏览器无法复制这张图片，请点保存");
-          }
-        });
-    }
+  if (preview && row.kind === "text") {
+    const msg = make("p", "", "正在读取…");
+    e.append(msg);
+    call("data/" + row.id)
+      .then((r) => r.text())
+      .then((s) => {
+        if (!e.isConnected) return;
+        msg.textContent = s.length > 3500 ? s.slice(0, 3500) + "…（复制可获取全文）" : s;
+        action(actions, "复制文字", () => (row.sent ? copy(s) : copyReceived([row])));
+        if (following) scrollEnd();
+      })
+      .catch(() => (msg.textContent = "暂时无法显示文字"));
+  }
+  if (
+    preview &&
+    row.kind === "image" &&
+    row.size <= 16 * 1024 * 1024 &&
+    /^(png|jpeg|gif|webp)$/.test(imageType(row))
+  ) {
+    const zoom = make("button", "imageFrame");
+    const img = make("img", "preview");
+    img.alt = "放大查看 " + row.name;
+    zoom.append(img);
+    e.append(zoom);
+    img.onload = () => {
+      if (following) scrollEnd();
+    };
+    img.onerror = () => zoom.remove();
+    call("data/" + row.id)
+      .then((r) => r.arrayBuffer())
+      .then((data) => {
+        if (!e.isConnected) return;
+        const url = URL.createObjectURL(new Blob([data], { type: "image/" + imageType(row) }));
+        toFree.set(row.id, url);
+        img.src = url;
+      })
+      .catch(() => zoom.remove());
+    zoom.onclick = () => {
+      if (!img.src) return;
+      $("imageName").textContent = row.name;
+      $("large").src = img.src;
+      $("zoom").showModal();
+    };
+    if (navigator.clipboard?.write && window.ClipboardItem)
+      action(actions, "复制图片", async () => {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": picture(row) })]);
+          toast("已复制图片，可以直接粘贴");
+        } catch {
+          toast("这张图片无法直接复制，请尝试复制文件或保存");
+        }
+      });
+  }
+  if (incoming) {
+    if (row.kind !== "text" && info.clipSupported)
+      action(actions, "复制文件", () => copyReceived([row]));
     const dl = make("a", "", "保存");
     dl.href = "/download/" + row.id;
     dl.download = row.name;
@@ -349,7 +518,7 @@ function record(row) {
   return e;
 }
 function render(rows) {
-  const ids = new Set(rows.map((x) => x.id));
+  const ids = new Set(rows.map((r) => r.id));
   for (const [key, v] of seen)
     if (!ids.has(key)) {
       v.el.remove();
@@ -357,24 +526,41 @@ function render(rows) {
       if (toFree.has(key)) URL.revokeObjectURL(toFree.get(key));
       toFree.delete(key);
     }
-  $("clear").disabled = !rows.some((x) => x.status !== "moving");
+  $("clear").disabled = !rows.some((r) => r.status !== "moving");
   if (!rows.length) {
-    if (!$("list").querySelector(".blank"))
+    if (!$("list").querySelector(".blank")) {
       $("list").innerHTML =
-        '<div class="blank"><svg viewBox="0 0 24 24"><path d="M3 13 6 4h12l3 9v7H3zm0 0h5l2 3h4l2-3h5"/></svg><h3>这里还没有内容</h3><p>收到的文字和截图可以一键复制</p></div>';
+        '<div class="blank"><svg viewBox="0 0 112 64" aria-hidden="true"><rect x="3" y="5" width="58" height="42" rx="8"/><path d="M22 56h20M32 47v9"/><rect x="57" y="17" width="51" height="39" rx="7"/><path d="M52 60h60"/><path class="flow" d="M34 26h44l-7-6m7 18H34l7 6"/></svg><h3>在这里粘贴，去另一台电脑复制</h3><p>可以连续粘贴文字和截图，也可以一次拖入多张图片。</p></div>';
+    }
+    scrollEnd();
+    choosing = false;
+    selected.clear();
+    $("select").disabled = true;
+    $("select").textContent = "多选";
+    $("selection").hidden = true;
     return;
   }
   $("list").querySelector(".blank")?.remove();
+  let changed = false;
   for (const row of rows.slice().reverse()) {
-    const last = seen.get(row.id),
-      key = row.done + row.status;
-    if (last?.key === key) continue;
+    const prev = seen.get(row.id),
+      key = row.done + row.status + String(row.preview);
+    if (prev?.key === key) continue;
+    changed = true;
+    if (toFree.has(row.id)) URL.revokeObjectURL(toFree.get(row.id));
+    toFree.delete(row.id);
     const el = record(row);
-    if (last) last.el.replaceWith(el);
-    else $("list").prepend(el);
+    if (prev) prev.el.replaceWith(el);
+    else $("list").append(el);
     seen.set(row.id, { el, key });
   }
+  if (changed) {
+    pick();
+    if (following) scrollEnd();
+    else $("jump").hidden = false;
+  }
 }
+
 function secret(v) {
   $("secret").textContent = v
     ? [v.slice(0, 5), v.slice(5, 10), v.slice(10, 15), v.slice(15, 20), v.slice(20)].join("-")
@@ -452,7 +638,8 @@ function agentUI(v) {
         : "一端接入助手，帮你从另一台取文件、读截图、发结果。";
   $("aiEvent").textContent = v.agentEvent || "";
   $("quickBox").hidden = !p.agent && !p.share;
-  $("aiSetup").textContent = p.agent || p.share ? "管理权限" : "连接助手";
+  $("aiSetup").textContent = p.agent || p.share ? "AI · " + $("aiState").textContent : "AI 助手";
+  $("aiSetup").title = $("aiEvent").textContent || $("aiHint").textContent;
 }
 function syncUI(v, first) {
   const p = v.prefs;
@@ -474,8 +661,9 @@ function syncUI(v, first) {
         : p.sync
           ? "请在另一台电脑也开启同步，双方在线后生效。"
           : "开启后，在一台电脑复制文字或截图，在另一台直接粘贴。";
-  $("syncToggle").textContent = p.sync ? "暂停同步" : "开启同步";
-  $("syncToggle").className = p.sync ? "alt" : "";
+  $("syncToggle").textContent = on ? "同步中 · 暂停" : p.sync ? "等待同步 · 暂停" : "开启同步";
+  $("syncToggle").title = $("clipHint").textContent;
+  $("syncToggle").className = "quiet";
   $("syncToggle").disabled = changing || !v.clipSupported;
   $("sync").disabled = !v.clipSupported || changing;
   $("sync").checked = p.sync;
@@ -486,14 +674,11 @@ function syncUI(v, first) {
     "单个普通文件最多 32 MiB，支持访达和资源管理器。";
   $("relayOnly").checked = p.relayOnly;
   $("autoDrop").checked = !p.reviewDrop;
-  $("dropTitle").textContent =
-    ready() && !p.reviewDrop ? "拖到这里，松手即发" : "拖入文件，或点此选择";
-  $("dropHint").textContent =
-    ready() && !p.reviewDrop ? "点击选择先预览 · 仅发送本次拖入的文件" : "支持多选，确认后发送";
-  $("foot").textContent =
-    "两端加密" +
-    (v.hotkey ? " · " + hot + " 呼出窗口" : "") +
-    (first ? " · 剪贴板默认关闭" : on ? " · 正在双向同步剪贴板" : " · 剪贴板未同步");
+  $("drop").title =
+    ready() && !p.reviewDrop ? "点击添加文件，拖到此按钮立即发出" : "点击添加文件，支持多选";
+  $("foot").textContent = first
+    ? "两端加密 · 手动收发无需 AI"
+    : (v.hotkey ? hot + " 呼出 · " : "") + "两端加密 · 退出前请保存收件";
   $("trayHint").textContent = v.desktop
     ? "关闭窗口后保留在" +
       (v.os === "darwin" ? "菜单栏" : "系统托盘") +
@@ -561,9 +746,9 @@ function display(v) {
   const mac = v.os === "darwin",
     first = v.state === "unpaired";
   $("self").textContent = mac ? "macOS" : "Windows";
-  $("dest").textContent = "发送到另一台电脑";
+
   $("shortcut").textContent = mac ? "⌘ + Enter 发送" : "Ctrl + Enter 发送";
-  $("paste").textContent = mac ? "⌘ + V 粘贴" : "Ctrl + V 粘贴";
+
   $("status").textContent = {
     unpaired: "尚未配对",
     dialing: "连接中",
@@ -572,8 +757,11 @@ function display(v) {
     online: v.direct ? "已直连" : "中继已连接",
   }[v.state];
   $("status").className = ready() ? "good" : "";
+  const entering = $("desk").hidden && !first;
   $("pair").hidden = !first;
   $("desk").hidden = first;
+  document.body.classList.toggle("chat", !first);
+  if (entering && !document.querySelector("dialog[open]")) $("message").focus();
   $("unpair").hidden = first;
   $("wait").hidden = ready();
   if (first || ready() || !v.creator) secret("");
@@ -595,7 +783,10 @@ function display(v) {
 function stop() {
   finished = true;
   $("settings").close();
+  $("aiPanel").close();
+  $("zoom").close();
   $("pair").hidden = $("desk").hidden = $("tools").hidden = $("note").hidden = true;
+  document.body.classList.remove("chat");
   $("status").textContent = "已关闭";
   $("status").className = "";
   $("closed").hidden = false;
@@ -665,7 +856,7 @@ $("quit").onclick = ui(async () => {
   }
 });
 poll();
-setInterval(poll, 1000);
+setInterval(poll, 550);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) poll();
 });

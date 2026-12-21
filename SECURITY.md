@@ -8,6 +8,10 @@ TwinSend is intended for two computers you control. It has not had an independen
 - **Network.** Both ends connect to the same third-party relay by default. Its operator can correlate connections by their rendezvous identifier and observe addresses, timing and traffic volume. The relay can interrupt a transfer. File metadata and payloads are inside a mutually authenticated TLS session. See [protocol notes](docs/protocol.md).
 - **Received data.** A paired computer can send content while connected without a separate receive prompt. Received files do not run automatically. Only open files you trust. Pressing copy may expose data to your operating system's clipboard history or sync settings.
 
+## Conversation in v1.3
+
+Sent text and small image previews are held in memory during the current session with a 48 MiB server cache limit. Clearing history also removes staged clipboard copies. Manual multi-file copies create temporary duplicates of selected received files. Paste them before copying a second set or quitting. Browser clipboard access for a manual paste is requested on click. The conversation is separate from the optional AI exchange.
+
 ## Optional AI exchange in v1.2
 
 - Local assistant access and sharing with the paired peer are separate, opt-in, persistent grants. Peer sharing exposes every supported file in the current pairing’s exchange folder to that peer. Disable the corresponding grant or quit to stop access. Previously delivered data cannot be recalled.

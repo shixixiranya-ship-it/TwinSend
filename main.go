@@ -75,6 +75,10 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "请从程序图标重新打开", 403)
 		return
 	}
+	if path == "/api/copy" && r.Method == "POST" {
+		a.copyMessages(w, r)
+		return
+	}
 	if path == "/api/agent" && r.Method == "POST" {
 		a.agentHTTP(w, r)
 		return
@@ -193,6 +197,10 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		a.reset()
 	case "/api/clear":
+		if a.manualDir != "" {
+			os.RemoveAll(a.manualDir)
+			a.manualDir = ""
+		}
 		var rest []*item
 		for _, it := range a.items {
 			if it.Status == "moving" {
@@ -224,12 +232,17 @@ func (a *app) file(w http.ResponseWriter, r *http.Request, key string, download 
 	a.mu.Lock()
 	var v item
 	for _, x := range a.items {
-		if !x.Sent && x.Status == "ready" && x.ID == key {
+		if (!x.Sent || !download && x.Preview) && x.Status == "ready" && x.ID == key {
 			v = *x
 			break
 		}
 	}
 	a.mu.Unlock()
+	if v.Sent && len(v.preview) > 0 {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Write(v.preview)
+		return
+	}
 	if v.path == "" {
 		http.NotFound(w, r)
 		return

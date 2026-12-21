@@ -76,6 +76,31 @@ int tsWrite(const char *name, int kind, const void *raw, int length,
             NSPasteboard *pb = tsBoard(name);
             NSPasteboardItem *item = [[[NSPasteboardItem alloc] init] autorelease];
             NSData *d = [NSData dataWithBytes:raw length:length];
+            if (kind==4) {
+                NSArray *paths = [NSJSONSerialization JSONObjectWithData:d options:0 error:NULL];
+                if (![paths isKindOfClass:[NSArray class]] || !paths.count) return 0;
+                NSMutableArray *items = [NSMutableArray array];
+                for (NSString *path in paths) {
+                    NSPasteboardItem *file = [[[NSPasteboardItem alloc] init] autorelease];
+                    NSURL *url = [NSURL fileURLWithPath:path];
+                    if (![file setString:url.absoluteString forType:NSPasteboardTypeFileURL]) return 0;
+                    [file setString:@"1" forType:@"io.twinsend.remote"];
+                    [items addObject:file];
+                }
+                if ((uint64_t)pb.changeCount!=expected) return 0;
+                [pb clearContents];
+                if (![pb writeObjects:items]) return 0;
+                if (*name) {
+                    NSArray *saved = [pb readObjectsForClasses:@[[NSURL class]]
+                                      options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}];
+                    if (saved.count != paths.count) return 0;
+                    for (NSUInteger i=0; i<saved.count; ++i) {
+                        if (![[saved[i] path] isEqualToString:paths[i]]) return 0;
+                    }
+                }
+                *serial = (uint64_t)pb.changeCount;
+                return 1;
+            }
             if (kind==2) {
                 if (![item setData:d forType:NSPasteboardTypePNG]) return 0;
             } else {

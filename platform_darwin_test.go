@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -25,5 +26,15 @@ func TestPrivateMacPasteboard(t *testing.T) {
 		if e != nil || got.kind != v.kind || !bytes.Equal(got.data, v.data) {
 			t.Fatal("private pasteboard read", v.kind, e)
 		}
+	}
+
+	other := filepath.Join(t.TempDir(), "second.png")
+	if err := os.WriteFile(other, syntheticPNG(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{path, other}
+	raw, _ := json.Marshal(paths)
+	if _, e := board.write(clip{kind: "files", data: raw}, board.sequence()); e != nil {
+		t.Fatal("named multi-file pasteboard", e)
 	}
 }

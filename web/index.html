@@ -33,7 +33,7 @@
       <section id="pair" hidden>
         <div class="hero">
           <h2>把两台电脑连起来</h2>
-          <p>配对后，一端的 AI 助手就能帮两台电脑传文件。也可手动发送或同步剪贴板。</p>
+          <p>配对一次，在对话框里粘贴文字、截图或文件。两端都不用登录账号。</p>
         </div>
         <div class="grid">
           <div class="card">
@@ -58,36 +58,6 @@
         </div>
       </section>
       <section id="desk" hidden>
-        <div class="card clipbar" id="aiBar">
-          <div class="badgeclip">
-            <svg viewBox="0 0 24 24">
-              <rect x="3" y="7" width="18" height="13" rx="4" />
-              <path d="M12 3v4M8 12v2m8-2v2m-6 3h4" />
-              <circle cx="12" cy="3" r="1" />
-            </svg>
-          </div>
-          <div class="clabel">
-            <h2>AI 助手 <span id="aiState"></span></h2>
-            <p id="aiHint"></p>
-            <small id="aiEvent"></small>
-          </div>
-          <button id="quickBox" class="alt" hidden>收发箱</button>
-          <button id="aiSetup">连接助手</button>
-        </div>
-        <div class="card clipbar" id="clipbar">
-          <div class="badgeclip">
-            <svg viewBox="0 0 24 24">
-              <path d="M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
-              <rect x="8" y="2" width="8" height="6" rx="2" />
-              <path d="M8 13h8m-8 4h5" />
-            </svg>
-          </div>
-          <div class="clabel">
-            <h2>跨设备剪贴板 <span id="syncStatus"></span></h2>
-            <p id="clipHint"></p>
-          </div>
-          <button id="syncToggle" disabled>开启同步</button>
-        </div>
         <div class="card" id="wait">
           <div class="row">
             <div>
@@ -103,48 +73,62 @@
             </div>
           </div>
         </div>
-        <div class="grid">
-          <div class="card">
-            <div class="top">
-              <h2 class="label">
-                <svg viewBox="0 0 24 24"><path d="M21 3 3 10l8 3 3 8ZM11 13 21 3" /></svg
-                ><span id="dest">发送</span>
-              </h2>
-              <button class="quiet" id="reset">清空草稿</button>
+        <section class="thread" aria-label="双机对话">
+          <div class="chatHead">
+            <div id="clipbar">
+              <button id="syncToggle" class="quiet" aria-label="剪贴板同步"></button>
             </div>
-            <input type="file" multiple id="picker" hidden />
-            <button id="drop">
-              <svg viewBox="0 0 24 24">
-                <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3M7 9l5-5 5 5M12 4v12" /></svg
-              ><span id="dropTitle">拖入文件，或点此选择</span
-              ><small id="dropHint">支持多选，也可直接粘贴截图</small>
-            </button>
+            <div id="aiBar">
+              <button class="quiet" id="aiSetup">AI 助手</button
+              ><button id="quickBox" class="quiet" hidden>收发箱</button>
+            </div>
+            <div class="end btns">
+              <button id="select" class="quiet" disabled>多选</button>
+              <button class="quiet" id="clear" aria-label="清除记录" title="清除记录">
+                <svg viewBox="0 0 24 24">
+                  <path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div id="timeline">
+            <div id="list" aria-label="消息记录" tabindex="0"></div>
+            <button id="jump" hidden>新消息 ↓</button>
+          </div>
+          <div id="selection" hidden>
+            <b id="selectedCount"></b><button class="quiet" id="all">全选</button
+            ><button id="copyBatch">复制所选</button>
+          </div>
+          <div class="compose">
             <div id="files"></div>
-            <div class="row">
-              <label for="message"><b>文字</b></label
-              ><small id="paste"></small>
-            </div>
             <textarea
               id="message"
-              rows="4"
-              placeholder="输入或粘贴想发给另一台电脑的内容…"
+              aria-label="发送内容"
+              rows="2"
+              placeholder="粘贴文字、截图，或拖入几张图片…"
             ></textarea>
-            <div class="row">
-              <small id="shortcut"></small><button id="send" disabled>发送</button>
+            <div class="composeTools">
+              <input type="file" multiple id="picker" hidden />
+              <button id="drop">
+                <svg viewBox="0 0 24 24">
+                  <path
+                    d="m8 12 7-7a4 4 0 0 1 6 6L11 21a6 6 0 0 1-8-8L14 2m3 6-10 10a2 2 0 0 1-3-3l9-9"
+                  /></svg
+                ><span id="dropTitle">添加文件</span>
+              </button>
+              <button id="pasteNow" class="alt" title="将剪贴板中的文字或图片加入草稿">
+                <svg viewBox="0 0 24 24">
+                  <rect x="5" y="5" width="14" height="16" rx="3" />
+                  <rect x="9" y="2" width="6" height="5" rx="1.5" fill="white" />
+                  <path d="M9 12h6m-6 4h4" /></svg
+                >粘贴
+              </button>
+              <button class="quiet" id="reset">清空草稿</button>
+              <small id="shortcut" class="end"></small>
+              <button id="send" disabled>发送</button>
             </div>
           </div>
-          <div class="card">
-            <div class="top">
-              <h2 class="label">
-                <svg viewBox="0 0 24 24"><path d="M3 13 6 4h12l3 9v7H3zm0 0h5l2 3h4l2-3h5" /></svg
-                >传输记录
-              </h2>
-              <button class="quiet" id="clear">清除记录</button>
-            </div>
-            <div id="list"></div>
-            <p style="margin-top: 8px">收到的内容暂存在本机，退出前请保存。</p>
-          </div>
-        </div>
+        </section>
       </section>
       <div class="under" id="note">
         <svg viewBox="0 0 24 24">
@@ -153,6 +137,12 @@
         ><span id="foot">两端加密 · 默认不读取剪贴板</span>
       </div>
     </main>
+    <dialog id="zoom" aria-label="查看图片">
+      <div class="row">
+        <strong id="imageName"></strong><button class="quiet" id="zoomClose">关闭</button>
+      </div>
+      <img id="large" alt="图片预览" />
+    </dialog>
     <dialog id="aiPanel" aria-labelledby="aiTitle">
       <div class="top">
         <h2 id="aiTitle">AI 助手</h2>
@@ -173,6 +163,11 @@
           ><small>对方可列出、读取和新增文件，无法覆盖或删除。此端无需安装 AI。</small></span
         ><input id="share" type="checkbox" role="switch"
       /></label>
+      <div class="boxInfo">
+        <b id="aiState"></b>
+        <p id="aiHint"></p>
+        <small id="aiEvent"></small>
+      </div>
       <div class="boxInfo">
         <b>本机 AI 收发箱</b>
         <p>把愿意共享的文件放进这里。文件会保留，单个最多 32 MiB。请勿放入密码、密钥或敏感资料。</p>
@@ -200,10 +195,12 @@
     </dialog>
     <dialog id="settings">
       <div class="top">
-        <h2>设置 <small>v1.2.0</small></h2>
+        <h2>设置 <small>v1.3.0</small></h2>
         <button class="quiet" id="done">完成</button>
       </div>
       <div id="features">
+        <b id="syncStatus"></b>
+        <p id="clipHint"></p>
         <label class="switchrow"
           ><span
             ><b>同步文字和截图</b><small>两端都开启后生效。暂停会同时关闭文件同步。</small></span

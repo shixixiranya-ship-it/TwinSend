@@ -2,7 +2,13 @@
 
 [中文说明](README.md) · [Download](https://github.com/shixixiranya-ship-it/TwinSend/releases/latest) · [MIT](LICENSE)
 
-TwinSend pairs two computers for sending text, screenshots and files across networks. The interface is in Simplified Chinese. Both computers must be online. Clipboard sync is off by default. Manual file drops send immediately in the drop zone.
+TwinSend pairs two computers for sending text, screenshots and files across networks. The interface is in Simplified Chinese. Both computers must be online. Clipboard sync is off by default. The conversation works without AI accounts, model credits or cloud storage.
+
+## One conversation across two desktops
+
+Paste text and screenshots into the composer, drag in several files and click **发送**. Cmd+Enter or Ctrl+Enter also sends. Dropping directly on **添加文件** sends the dropped files immediately by default. Other drops stay in the draft. Clicking **粘贴** requests clipboard access only for that action.
+
+Select received messages with **多选**. Copy text in chronological order or copy a group of photos as files, then paste in Finder or Explorer. Mixed selections include text as .txt files. The limits are 4 MiB of text or 512 MiB of files per copy. Paste before replacing the selection, clearing history or quitting. To paste one screenshot into a document, choose **复制图片**.
 
 ## One assistant, two computers
 

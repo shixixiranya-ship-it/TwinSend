@@ -77,7 +77,7 @@ func (b macBoard) write(v clip, expected uint64) (uint64, error) {
 	if v.kind == "file" {
 		data = []byte(v.name)
 	}
-	k := map[string]int{"text": 1, "image": 2, "file": 3}[v.kind]
+	k := map[string]int{"text": 1, "image": 2, "file": 3, "files": 4}[v.kind]
 	if k == 0 || len(data) == 0 {
 		return 0, errClip
 	}

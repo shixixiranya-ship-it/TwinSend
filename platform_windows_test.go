@@ -4,6 +4,8 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"golang.org/x/sys/windows"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -49,6 +51,37 @@ func TestWindowsClipboardOnRunner(t *testing.T) {
 		got, e := b.get(true, true)
 		if e != nil || got.kind != v.kind || !bytes.HasPrefix(got.data, v.data) {
 			t.Fatal(v.kind, "read", e)
+		}
+	}
+
+	other := filepath.Join(t.TempDir(), "second.png")
+	if err := os.WriteFile(other, syntheticPNG(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{path, other}
+	raw, _ := json.Marshal(paths)
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		_, err = b.write(clip{kind: "files", data: raw}, b.sequence())
+		if err == nil {
+			break
+		}
+		time.Sleep(time.Millisecond * 50)
+	}
+	if err != nil || !b.open() {
+		t.Fatal("multiple files", err)
+	}
+	defer closeClip.Call()
+	hdrop, _, _ := getData.Call(cfDrop)
+	count, _, _ := dragQuery.Call(hdrop, 0xffffffff, 0, 0)
+	if count != 2 {
+		t.Fatal("file drop count", count)
+	}
+	for i, p := range paths {
+		var buf [1024]uint16
+		size, _, _ := dragQuery.Call(hdrop, uintptr(i), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+		if size == 0 || windows.UTF16ToString(buf[:]) != p {
+			t.Fatal("file drop order", i)
 		}
 	}
 }

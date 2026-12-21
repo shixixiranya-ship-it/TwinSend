@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"runtime"
 	"sync/atomic"
 	"unicode/utf16"
@@ -206,13 +207,19 @@ func (w *winBoard) write(v clip, n uint64) (uint64, error) {
 		if err != nil {
 			return 0, err
 		}
-	case "file":
+	case "file", "files":
 		f = cfDrop
-		// DROPFILES followed by one double-NUL-terminated UTF-16 path.
+		// DROPFILES followed by a double-NUL-terminated UTF-16 list.
 		data = make([]byte, 20)
 		data[0] = 20
 		data[16] = 1
-		data = append(data, winString(v.name)...)
+		paths := []string{v.name}
+		if v.kind == "files" && (json.Unmarshal(v.data, &paths) != nil || len(paths) == 0) {
+			return 0, errClip
+		}
+		for _, path := range paths {
+			data = append(data, winString(path)...)
+		}
 		data = append(data, 0, 0)
 	default:
 		return 0, errClip

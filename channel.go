@@ -177,15 +177,17 @@ func connect(ctx context.Context, p pairInfo, addr string, wait func()) (net.Con
 }
 
 type item struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Kind   string `json:"kind"`
-	Size   int64  `json:"size"`
-	Done   int64  `json:"done"`
-	Sent   bool   `json:"sent"`
-	Status string `json:"status"`
-	Stamp  int64  `json:"stamp"`
-	path   string
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Size    int64  `json:"size"`
+	Done    int64  `json:"done"`
+	Sent    bool   `json:"sent"`
+	Status  string `json:"status"`
+	Stamp   int64  `json:"stamp"`
+	path    string
+	Preview bool `json:"preview,omitempty"`
+	preview []byte
 }
 
 type header struct {
@@ -215,6 +217,7 @@ type app struct {
 	notice          string
 	hotkey          bool
 	clipDir         string
+	manualDir       string
 	skipSeq         uint64
 	skipValid       bool
 	sendID          string
@@ -257,6 +260,10 @@ func (a *app) reset() {
 	a.syncRev++
 	a.notice = ""
 	a.sendID = ""
+	if a.manualDir != "" {
+		os.RemoveAll(a.manualDir)
+		a.manualDir = ""
+	}
 	if a.clipDir != "" {
 		os.RemoveAll(a.clipDir)
 		a.clipDir = ""
@@ -601,6 +608,10 @@ func (l *link) send(name, kind string, size int64, r io.Reader) error {
 	}
 	sum := sha256.New()
 	buf := make([]byte, block)
+	var preview []byte
+	if (kind == "text" || kind == "image") && size > 0 && size <= 16<<20 {
+		preview = make([]byte, 0, int(size))
+	}
 	for n < size {
 		k, e := io.ReadFull(r, buf[:min(block, size-n)])
 		if e != nil {
@@ -608,6 +619,9 @@ func (l *link) send(name, kind string, size int64, r io.Reader) error {
 		}
 		if e = l.packet('D', buf[:k]); e != nil {
 			return e
+		}
+		if preview != nil {
+			preview = append(preview, buf[:k]...)
 		}
 		sum.Write(buf[:k])
 		n += int64(k)
@@ -625,6 +639,9 @@ func (l *link) send(name, kind string, size int64, r io.Reader) error {
 		return errUnconfirmed
 	case <-time.After(100 * time.Second):
 		return errUnconfirmed
+	}
+	if preview != nil {
+		l.a.remember(it, preview)
 	}
 	l.a.update(it, n, "ready", "")
 	ok = true
