@@ -75,12 +75,26 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "请从程序图标重新打开", 403)
 		return
 	}
-	if r.Method == "GET" && path == "/api/status" {
+	if path == "/api/options" && r.Method == "POST" {
+		a.options(w, r)
+		return
+	}
+	if path == "/api/pause" && r.Method == "POST" {
+		if !a.pause() {
+			http.Error(w, "未能保存设置", 500)
+		}
+		return
+	}
+	if r.Method == "GET" && (path == "/api/status" || path == "/api/menu") {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		a.last = time.Now()
+		v := a.viewLocked()
+		if path == "/api/status" {
+			a.last = time.Now()
+			v["items"] = a.items
+		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"state": a.status, "items": a.items, "os": runtime.GOOS, "creator": a.pair.Creator})
+		json.NewEncoder(w).Encode(v)
 		return
 	}
 	if r.Method == "GET" && strings.HasPrefix(path, "/api/data/") {
@@ -93,7 +107,10 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if path == "/api/send" {
 		a.mu.Lock()
-		l := a.link
+		l := a.routeLocked()
+		if r.Header.Get("X-Relay-Retry") == "1" {
+			l = a.link
+		}
 		a.last = time.Now()
 		a.mu.Unlock()
 		if l == nil {
@@ -107,7 +124,11 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if e = l.send(name, kind, r.ContentLength, r.Body); e != nil {
-			http.Error(w, "对端未确认收齐，请检查连接和可用空间后重试", 409)
+			if l.parent != nil && !errors.Is(e, errUnconfirmed) {
+				http.Error(w, "直连中断，正在切换中继", 502)
+			} else {
+				http.Error(w, "对端未确认收齐，请检查连接和可用空间后重试", 409)
+			}
 			return
 		}
 		w.WriteHeader(200)
@@ -223,6 +244,14 @@ type launch struct {
 	Token string
 }
 
+func spawn(command *exec.Cmd) error {
+	if e := command.Start(); e != nil {
+		return e
+	}
+	go command.Wait()
+	return nil
+}
+
 func (s launch) open() {
 	u := "http://127.0.0.1:" + strconv.Itoa(s.Port) + "/#" + s.Token
 	if runtime.GOOS == "windows" {
@@ -231,18 +260,18 @@ func (s launch) open() {
 				continue
 			}
 			file := filepath.Join(home, "Microsoft", "Edge", "Application", "msedge.exe")
-			if _, e := os.Stat(file); e == nil && exec.Command(file, "--app="+u).Start() == nil {
+			if _, e := os.Stat(file); e == nil && spawn(exec.Command(file, "--app="+u)) == nil {
 				return
 			}
 		}
 		if root := os.Getenv("SystemRoot"); filepath.IsAbs(root) {
-			exec.Command(filepath.Join(root, "System32", "rundll32.exe"), "url.dll,FileProtocolHandler", u).Start()
+			spawn(exec.Command(filepath.Join(root, "System32", "rundll32.exe"), "url.dll,FileProtocolHandler", u))
 		}
 	} else {
-		if _, e := os.Stat("/Applications/Google Chrome.app"); e == nil && exec.Command("/usr/bin/open", "-na", "Google Chrome", "--args", "--app="+u).Start() == nil {
+		if _, e := os.Stat("/Applications/Google Chrome.app"); e == nil && spawn(exec.Command("/usr/bin/open", "-na", "Google Chrome", "--args", "--app="+u)) == nil {
 			return
 		}
-		exec.Command("/usr/bin/open", u).Start()
+		spawn(exec.Command("/usr/bin/open", u))
 	}
 }
 
@@ -295,6 +324,13 @@ func main() {
 	if relay := strings.TrimSpace(os.Getenv("TWINSEND_RELAY")); relay != "" {
 		a.addr = relay
 	}
+	a.board = systemBoard()
+	a.desktop = hasTray()
+	a.p2p = true
+	a.stun = "stun:stun.cloudflare.com:3478"
+	if v, ok := os.LookupEnv("TWINSEND_STUN"); ok {
+		a.stun = strings.TrimSpace(v)
+	}
 	a.origin = ln.Addr().String()
 	s = launch{ln.Addr().(*net.TCPAddr).Port, a.token}
 	b, _ := json.Marshal(s)
@@ -316,6 +352,9 @@ func main() {
 		}
 	}
 	a.mu.Unlock()
+	if a.desktop {
+		go runTray(a, s)
+	}
 	s.open()
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
@@ -338,7 +377,7 @@ loop:
 				}
 			}
 			a.mu.Unlock()
-			if expired {
+			if expired && !a.desktop {
 				break loop
 			}
 		}

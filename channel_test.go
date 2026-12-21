@@ -13,8 +13,13 @@ import (
 )
 
 func fixture(t *testing.T, live bool) (*app, *app) {
+	return paired(t, live, func(a, b *app) {})
+}
+
+func paired(t *testing.T, live bool, init func(*app, *app)) (*app, *app) {
 	a := newApp(t.TempDir(), t.TempDir())
 	b := newApp(t.TempDir(), t.TempDir())
+	init(a, b)
 	if !live {
 		ln, e := net.Listen("tcp", "127.0.0.1:0")
 		if e != nil {
@@ -60,7 +65,7 @@ func fixture(t *testing.T, live bool) (*app, *app) {
 			}
 		}()
 	}
-	p := pairInfo{b32.EncodeToString(rnd(16)), true}
+	p := pairInfo{Code: b32.EncodeToString(rnd(16)), Creator: true}
 	a.mu.Lock()
 	a.runPair(p)
 	a.mu.Unlock()
@@ -139,8 +144,8 @@ func TestReject(t *testing.T) {
 	a, b := net.Pipe()
 	defer a.Close()
 	defer b.Close()
-	p := pairInfo{b32.EncodeToString(rnd(16)), true}
-	q := pairInfo{b32.EncodeToString(rnd(16)), false}
+	p := pairInfo{Code: b32.EncodeToString(rnd(16)), Creator: true}
+	q := pairInfo{Code: b32.EncodeToString(rnd(16)), Creator: false}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*3)
 	defer cancel()
 	go func() { defer a.Close(); secure(ctx, a, p) }()

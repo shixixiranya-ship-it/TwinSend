@@ -8,6 +8,13 @@ TwinSend is intended for two computers you control. It has not had an independen
 - **Network.** Both ends connect to the same third-party relay by default. Its operator can correlate connections by their rendezvous identifier and observe addresses, timing and traffic volume. The relay can interrupt a transfer. File metadata and payloads are inside a mutually authenticated TLS session. See [protocol notes](docs/protocol.md).
 - **Received data.** A paired computer can send content while connected without a separate receive prompt. Received files do not run automatically. Only open files you trust. Pressing copy may expose data to your operating system's clipboard history or sync settings.
 
+## Optional features in v1.1
+
+- Both peers must explicitly enable clipboard sync. It remains enabled when the window is closed, and the choice is persisted in the pairing file. Starting the app or reconnecting skips previous clipboard contents. A manual pause stops text, image and file sync. Never assume password managers or other applications reliably mark sensitive items. Plain text, screenshots and files can contain secrets.
+- Clipboard file exchange needs a second opt-in on both ends. It reads one newly copied regular file, and stages received files in a private temporary directory. Prior clipboard files are removed when replaced or on normal exit. Clipboard text and images bypass the transfer history. Other OS clipboard features or third-party software can still retain them.
+- Dragging files onto the drop zone sends those files immediately by default. The setting can be disabled.
+- Direct mode uses WebRTC and another authenticated TLS session. Connecting peers exchange ICE candidates, which may reveal local and public addresses. The default STUN server is `stun.cloudflare.com:3478`. STUN sees the source address. Use relay-only mode if this is undesirable. The authenticated relay is still required for signaling.
+
 ## Reporting a problem
 
 For a sensitive issue, use GitHub's private vulnerability reporting option if available. Otherwise open a minimal issue asking for a private contact channel. Never include credentials, pairing codes, session URLs, private files or detailed security reproductions in public reports.

@@ -1,4 +1,4 @@
-# TwinSend v1
+# TwinSend transport
 
 This document describes the released client. The wire protocol is separate from the standard Magic Wormhole application protocol.
 
@@ -15,4 +15,10 @@ This document describes the released client. The wire protocol is separate from 
 | A | Transfer ID acknowledged by the receiver |
 | P | Empty heartbeat |
 
-Incoming bytes are written to a temporary file with a locally generated name. A file becomes available only after length and digest checks and a successful close. An acknowledgement means the receiver accepted the temporary copy. It does not mean the user saved the file permanently. On disconnect the receiver removes an incomplete file. Incomplete transfers do not resume.
+Incoming bytes are written to a temporary file with a locally generated name. A file becomes available only after length and digest checks and a successful close. An acknowledgement means the receiver accepted the temporary copy. It does not mean the user saved the file permanently. On disconnect the receiver removes an incomplete file. Incomplete transfers do not resume. A manual file interrupted before its end frame can be resubmitted once through the relay.
+
+## Optional extensions in v1.1
+
+TLS ALPN negotiates `twinsend/2`. Without it both sides keep the original manual frame set. On the authenticated relay, V frames declare feature choices and clipboard epochs. S frames carry WebRTC offer and answer descriptions including ICE candidates. Both sides must agree to direct mode. The reliable ordered data channel runs a second mutually authenticated TLS session. It can carry payload frames after peer verification. Signaling stays on the relay.
+
+C, B and Z are clipboard metadata, chunks and end frames. They can be interleaved with manual file frames. A zero-length Z cancels the clipboard update. A completed item requires a valid digest, matching permission epochs, a fresh serial number and an unchanged destination clipboard since the transfer began. K returns the write outcome and transfer ID. Clipboard data is not queued while offline.

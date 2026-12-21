@@ -46,8 +46,9 @@ func rnd(n int) []byte {
 func id() string { return hex.EncodeToString(rnd(16)) }
 
 type pairInfo struct {
-	Code    string
-	Creator bool
+	Code     string
+	Creator  bool
+	Settings preferences
 }
 
 func parseCode(s string) (string, error) {
@@ -116,6 +117,7 @@ func secure(ctx context.Context, raw net.Conn, p pairInfo) (net.Conn, error) {
 	pool.AddCert(theirs)
 	cfg := &tls.Config{
 		MinVersion:             tls.VersionTLS13,
+		NextProtos:             []string{"twinsend/2"},
 		Certificates:           []tls.Certificate{mine},
 		SessionTicketsDisabled: true,
 	}
@@ -204,6 +206,19 @@ type app struct {
 	last            time.Time
 	quit            chan struct{}
 	token, origin   string
+	board           clipboard
+	direct          *link
+	desktop         bool
+	p2p             bool
+	stun            string
+	syncRev         uint64
+	notice          string
+	hotkey          bool
+	clipDir         string
+	skipSeq         uint64
+	skipValid       bool
+	sendID          string
+	clipMu          sync.Mutex
 }
 
 func newApp(base, dir string) *app {
@@ -212,16 +227,33 @@ func newApp(base, dir string) *app {
 
 type link struct {
 	net.Conn
-	a       *app
-	w       sync.Mutex
-	sending sync.Mutex
-	ack     chan string
-	dead    chan struct{}
+	a        *app
+	w        sync.Mutex
+	sending  sync.Mutex
+	ack      chan string
+	dead     chan struct{}
+	modern   bool
+	parent   *link
+	remote   capabilities
+	ice      *directSession
+	seq      uint64
+	latest   uint64
+	baseline uint64
+	hints    chan struct{}
+	incoming *pendingClip
 }
 
 // reset is called with a.mu held. A generation invalidates stale connection attempts.
 func (a *app) reset() {
 	a.generation++
+	a.syncRev++
+	a.notice = ""
+	a.sendID = ""
+	if a.clipDir != "" {
+		os.RemoveAll(a.clipDir)
+		a.clipDir = ""
+	}
+	a.stopDirectLocked()
 	if a.stop != nil {
 		a.stop()
 	}
@@ -269,16 +301,28 @@ func (a *app) reconnect(ctx context.Context, p pairInfo, gen int) {
 				c.Close()
 				return
 			}
+			l.modern = c.(*tls.Conn).ConnectionState().NegotiatedProtocol == "twinsend/2"
+			l.hints = make(chan struct{}, 1)
 			a.link = l
+			a.syncRev++
+			a.notice = ""
 			a.status = "online"
 			a.mu.Unlock()
 			backoff = 2 * time.Second
 			go l.heartbeat()
+			if l.modern {
+				go l.featureLoop()
+				if a.board != nil {
+					go l.watchClipboard()
+				}
+			}
 			l.readLoop()
 			close(l.dead)
 			c.Close()
 			a.mu.Lock()
 			if a.link == l {
+				a.stopDirectLocked()
+				a.syncRev++
 				a.link = nil
 			}
 			a.mu.Unlock()
@@ -302,14 +346,18 @@ func (l *link) packet(k byte, data []byte) error {
 	var h [5]byte
 	h[0] = k
 	binary.BigEndian.PutUint32(h[1:], uint32(len(data)))
-	if _, e := l.Write(h[:]); e != nil {
-		return e
+	if len(data) <= 1024 {
+		var frame [1029]byte
+		copy(frame[:], h[:])
+		copy(frame[5:], data)
+		_, err := l.Write(frame[:len(data)+5])
+		return err
 	}
-	if len(data) > 0 {
-		_, e := l.Write(data)
-		return e
+	if _, err := l.Write(h[:]); err != nil {
+		return err
 	}
-	return nil
+	_, err := l.Write(data)
+	return err
 }
 
 func (l *link) heartbeat() {
@@ -356,7 +404,7 @@ func saneName(s string) string {
 func (a *app) start(h header, sent bool, l *link) *item {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.link != l || len(a.items) >= 250 || h.Size < 0 || h.Size > maxSize || len(h.Name) > 2048 || !utf8.ValidString(h.Name) {
+	if (a.link != l && a.direct != l) || len(a.items) >= 250 || h.Size < 0 || h.Size > maxSize || len(h.Name) > 2048 || !utf8.ValidString(h.Name) {
 		return nil
 	}
 	if len(h.ID) != 32 {
@@ -446,6 +494,14 @@ func (l *link) readLoop() {
 			return
 		}
 		switch h[0] {
+		case 'V', 'S':
+			if !l.modern || l.parent != nil || !l.control(h[0], d) {
+				return
+			}
+		case 'C', 'B', 'Z', 'K':
+			if !l.modern || !l.clipFrame(h[0], d) {
+				return
+			}
 		case 'P':
 			if size != 0 {
 				return
@@ -506,6 +562,8 @@ func (l *link) readLoop() {
 }
 
 // One in-flight transfer in each direction. Success requires a matching peer ACK.
+var errUnconfirmed = errors.New("接收结果未确认")
+
 func (l *link) send(name, kind string, size int64, r io.Reader) error {
 	l.sending.Lock()
 	defer l.sending.Unlock()
@@ -541,17 +599,17 @@ func (l *link) send(name, kind string, size int64, r io.Reader) error {
 		l.a.update(it, n, "", "")
 	}
 	if e := l.packet('E', sum.Sum(nil)); e != nil {
-		return e
+		return errUnconfirmed
 	}
 	select {
 	case ack := <-l.ack:
 		if ack != h.ID {
-			return errors.New("确认不匹配")
+			return errUnconfirmed
 		}
 	case <-l.dead:
-		return io.ErrUnexpectedEOF
+		return errUnconfirmed
 	case <-time.After(100 * time.Second):
-		return errors.New("接收确认超时")
+		return errUnconfirmed
 	}
 	l.a.update(it, n, "ready", "")
 	ok = true

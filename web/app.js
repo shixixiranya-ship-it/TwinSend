@@ -35,7 +35,11 @@ async function call(path, body, headers = {}) {
     cache: "no-store",
     redirect: "error",
   });
-  if (!r.ok) throw new Error((await r.text()).trim() || "操作失败");
+  if (!r.ok) {
+    const error = new Error((await r.text()).trim() || "操作失败");
+    error.status = r.status;
+    throw error;
+  }
   return r;
 }
 function ui(fn) {
@@ -128,7 +132,7 @@ $("picker").onchange = (e) => {
 document.ondragover = (e) => {
   if (e.dataTransfer.types.includes("Files")) {
     e.preventDefault();
-    document.body.classList.add("drag");
+    document.body.classList.toggle("drag", $("drop").contains(e.target));
   }
 };
 document.ondragleave = (e) => {
@@ -141,7 +145,16 @@ document.ondrop = (e) => {
     toast("请先将文件夹压缩，再拖进来");
     return;
   }
+  if ($("settings").open || $("desk").hidden) return;
+  if (busy) {
+    toast("正在传输，请稍后再拖入");
+    return;
+  }
+  const before = files.length;
   add(e.dataTransfer.files);
+  if (ready() && !info.prefs.reviewDrop && $("drop").contains(e.target) && files.length > before) {
+    ui(() => sendDraft(before, true))();
+  } else if (files.length > before) toast("已加入草稿，点击发送即可");
 };
 document.onpaste = (e) => {
   if ($("desk").hidden || busy || $("settings").open || !e.clipboardData) return;
@@ -175,24 +188,33 @@ document.onkeydown = (e) => {
     $("send").click();
   }
 };
-$("send").onclick = ui(async () => {
+$("send").onclick = ui(() => sendDraft(0, false));
+async function sendDraft(offset, dropOnly) {
   if (busy || !ready()) return;
-  const str = $("message").value,
+  const str = dropOnly ? "" : $("message").value,
     blob = new Blob([str], { type: "text/plain" });
   if (blob.size > 4194304) throw new Error("文字超过 4 MiB，请保存成文件发送");
   busy = true;
   update();
-  const send = (data, name, kind) =>
-    call("send", data, { "X-Name": encodeURIComponent(name), "X-Kind": kind });
+  const send = async (data, name, kind) => {
+    const headers = { "X-Name": encodeURIComponent(name), "X-Kind": kind };
+    try {
+      await call("send", data, headers);
+    } catch (e) {
+      if (e.status !== 502) throw e;
+      toast("直连中断，自动通过中继重新发送");
+      await call("send", data, { ...headers, "X-Relay-Retry": "1" });
+    }
+  };
   try {
     if (str) {
       await send(blob, "文字-" + stamp() + ".txt", "text");
       $("message").value = "";
     }
-    while (files.length) {
-      const f = files[0];
+    while (files.length > offset) {
+      const f = files[offset];
       await send(f, f.name, imageKind(f) ? "image" : "file");
-      files.shift();
+      files.splice(offset, 1);
       if (thumb.has(f)) URL.revokeObjectURL(thumb.get(f));
       thumb.delete(f);
       showFiles();
@@ -203,7 +225,7 @@ $("send").onclick = ui(async () => {
     update();
     poll();
   }
-});
+}
 async function copy(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -359,6 +381,88 @@ function secret(v) {
   $("pairkey").hidden = !v;
   $("show").hidden = !!v || !info.creator || ready();
 }
+let changing = false;
+function syncUI(v, first) {
+  const p = v.prefs;
+  const on = p.sync && v.peerSync && ready();
+  const hot = v.os === "darwin" ? "⌥ ⌘ K" : "Ctrl + Alt + K";
+  $("features").hidden = first;
+  $("clipbar").classList.toggle("synced", on);
+  $("syncStatus").textContent = on ? "同步中" : p.sync ? "等待对方" : "已关闭";
+  $("clipHint").textContent = !v.clipSupported
+    ? "当前系统不支持自动剪贴板"
+    : ready() && !v.modern
+      ? "对方版本较旧，请两端都更新到 1.1.0 或更高版本。"
+      : on
+        ? (v.notice ? v.notice + " · " : "") +
+          (p.files && v.peerFiles ? "文字、截图和单个文件" : "文字和截图") +
+          "，复制后直接在另一端粘贴"
+        : p.sync
+          ? "请在另一台电脑也开启同步，双方在线后生效。"
+          : "开启后，在一台电脑复制文字或截图，在另一台直接粘贴。";
+  $("syncToggle").textContent = p.sync ? "暂停同步" : "开启同步";
+  $("syncToggle").className = p.sync ? "alt" : "";
+  $("syncToggle").disabled = changing || !v.clipSupported;
+  $("sync").disabled = !v.clipSupported || changing;
+  $("sync").checked = p.sync;
+  $("filesOpt").checked = p.files;
+  $("filesOpt").disabled = !p.sync || changing;
+  $("fileHint").textContent =
+    (p.files && !v.peerFiles ? "等待对方也开启。" : "") +
+    "单个普通文件最多 32 MiB，支持访达和资源管理器。";
+  $("relayOnly").checked = p.relayOnly;
+  $("autoDrop").checked = !p.reviewDrop;
+  $("dropTitle").textContent =
+    ready() && !p.reviewDrop ? "拖到这里，松手即发" : "拖入文件，或点此选择";
+  $("dropHint").textContent =
+    ready() && !p.reviewDrop ? "点击选择先预览 · 仅发送本次拖入的文件" : "支持多选，确认后发送";
+  $("foot").textContent =
+    "两端加密" +
+    (v.hotkey ? " · " + hot + " 呼出窗口" : "") +
+    (first ? " · 剪贴板默认关闭" : on ? " · 正在双向同步剪贴板" : " · 剪贴板未同步");
+  $("trayHint").textContent = v.desktop
+    ? "关闭窗口后保留在" +
+      (v.os === "darwin" ? "菜单栏" : "系统托盘") +
+      (v.hotkey ? "，按 " + hot + " 呼出。" : "。快捷键未注册，请点击图标打开。")
+    : "页面关闭约 6 分钟后自动退出。";
+}
+async function setOption(key, value) {
+  if (changing) return;
+  changing = true;
+  $("optionError").textContent = "";
+  try {
+    if (
+      value &&
+      key === "sync" &&
+      !confirm(
+        "同步到已配对的电脑？两端开启后，新复制的文字和截图会自动传给对方并覆盖对方剪贴板，反向也一样。可能包含密码和验证码。设置会保留，关闭窗口仍会同步。",
+      )
+    )
+      return;
+    if (
+      value &&
+      key === "files" &&
+      !confirm(
+        "双方开启后，在访达或资源管理器复制一个普通文件，就会把整个文件发给对方并放入对方的剪贴板。请先确认两端都是你的设备。",
+      )
+    )
+      return;
+    await call("options", JSON.stringify({ key, value }));
+  } catch (e) {
+    $("optionError").textContent = e.message;
+    toast(e.message);
+  } finally {
+    changing = false;
+    syncUI(info, info.state === "unpaired");
+    poll();
+  }
+}
+$("syncToggle").onclick = () => setOption("sync", !info.prefs.sync);
+$("sync").onchange = (e) => setOption("sync", e.target.checked);
+$("filesOpt").onchange = (e) => setOption("files", e.target.checked);
+$("autoDrop").onchange = (e) => setOption("reviewDrop", !e.target.checked);
+$("relayOnly").onchange = (e) => setOption("relayOnly", e.target.checked);
+
 function display(v) {
   info = v;
   const mac = v.os === "darwin",
@@ -372,7 +476,7 @@ function display(v) {
     dialing: "连接中",
     retry: "正在重连",
     waiting: "等待对方",
-    online: "已连接",
+    online: v.direct ? "已直连" : "中继已连接",
   }[v.state];
   $("status").className = ready() ? "good" : "";
   $("pair").hidden = !first;
@@ -391,6 +495,7 @@ function display(v) {
     v.state === "retry"
       ? "请确认两端能访问同一中继，且都开着程序。"
       : "首次配对后，双方打开程序就会自动连接。请勿将配对码发给别人。";
+  syncUI(v, first);
   render(v.items || []);
   update();
 }
@@ -468,3 +573,6 @@ $("quit").onclick = ui(async () => {
 });
 poll();
 setInterval(poll, 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) poll();
+});
