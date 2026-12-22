@@ -88,9 +88,13 @@ final class Manager: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDele
             }
             return noErr
         }, 2, &events, Unmanaged.passUnretained(self).toOpaque(), nil)
+        // Shared Carbon registrations broadcast a single press to every copy.
+        // If another app owns F8, leave it alone and keep the menu item usable.
         if registered == noErr {
-            RegisterEventHotKey(UInt32(kVK_F8), 0, EventHotKeyID(signature: 0x54534E44, id: 1),
-                                GetApplicationEventTarget(), 0, &ref)
+            var candidate: EventHotKeyRef?
+            let result = RegisterEventHotKey(UInt32(kVK_F8), 0, EventHotKeyID(signature: 0x54534E44, id: 1),
+                                             GetApplicationEventTarget(), UInt32(kEventHotKeyExclusive), &candidate)
+            if result == noErr { ref = candidate }
         }
         trayMenu.addItem(status)
         trayMenu.addItem(.separator())
