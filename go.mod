@@ -6,6 +6,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/pion/datachannel v1.6.4
 	github.com/pion/webrtc/v4 v4.2.30
+	github.com/wailsapp/go-webview2 v1.0.23
 	golang.org/x/image v0.49.0
 	golang.org/x/sys v0.51.0
 )
@@ -13,6 +14,7 @@ require (
 require (
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/uuid v1.6.0 // indirect
+	github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e // indirect
 	github.com/pion/dtls/v3 v3.1.16 // indirect
 	github.com/pion/ice/v4 v4.4.10 // indirect
 	github.com/pion/interceptor v0.1.53 // indirect

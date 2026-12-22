@@ -6,6 +6,18 @@ const $ = (s) => document.getElementById(s),
     if (v !== undefined) n.textContent = v;
     return n;
   };
+// Only native shells implement this small, fixed set of window actions.
+const panel = window.webkit?.messageHandlers?.twinPanel || window.chrome?.webview;
+if (panel) {
+  $("pin").hidden = false;
+  $("pin").onclick = () => {
+    const on = $("pin").getAttribute("aria-pressed") !== "true";
+    panel.postMessage(on ? "pin" : "unpin");
+    $("pin").setAttribute("aria-pressed", String(on));
+    $("pin").title = on ? "取消置顶" : "窗口置顶";
+    $("pin").querySelector("span").textContent = on ? "已置顶" : "置顶";
+  };
+}
 const token = location.hash.slice(1) || sessionStorage.getItem("id") || "";
 if (location.hash) {
   sessionStorage.setItem("id", token);
@@ -189,6 +201,11 @@ function insertText(msg) {
 $("pasteNow").onclick = ui(async () => {
   const hint = info.os === "darwin" ? "⌘ V" : "Ctrl V";
   const focus = $("message");
+  if (window.webkit?.messageHandlers?.twinPanel) {
+    focus.focus();
+    panel.postMessage("paste");
+    return;
+  }
   const start = info.creator;
   try {
     const items = await navigator.clipboard.read();
@@ -229,6 +246,12 @@ $("reset").onclick = () => {
 };
 $("message").oninput = update;
 document.onkeydown = (e) => {
+  if (panel && e.key === "Escape" && !e.isComposing && !document.querySelector("dialog[open]")) {
+    e.preventDefault();
+    if (choosing) { choosing = false; pick(); }
+    else panel.postMessage("hide");
+    return;
+  }
   if (
     !e.isComposing &&
     (e.metaKey || e.ctrlKey) &&
@@ -644,7 +667,7 @@ function agentUI(v) {
 function syncUI(v, first) {
   const p = v.prefs;
   const on = p.sync && v.peerSync && ready();
-  const hot = v.os === "darwin" ? "⌥ ⌘ K" : "Ctrl + Alt + K";
+  const hot = "F8";
   $("features").hidden = first;
   agentUI(v);
   if (first) $("aiPanel").close();

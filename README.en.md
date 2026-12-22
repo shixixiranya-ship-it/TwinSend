@@ -22,7 +22,9 @@ With v1.2 on both computers, enable **本机助手** on the computer running a l
 2. Open both apps. Click **生成配对码** on one computer and enter the 26-character code on the other. Click **连接另一台电脑**. Treat the code as a permanent secret. The apps remember their pairing.
 3. For remote desktop use, click **开启同步** on both devices and confirm. Copy text or a screenshot on one machine and paste normally on the other. On each machine, **设置 → 同步复制的单个文件** separately enables copying a single regular file between Finder and Explorer.
 4. **暂停同步** stops automatic exchange and disables local file sync. Sensitive text may still be transferred when enabled. Pause before copying passwords, recovery codes or private information. Settings persist across restarts.
-5. Use Option+Command+K on macOS or Ctrl+Alt+K on Windows to open the window. Closing the window leaves the packaged app running in the menu bar or system tray. Quit explicitly to end the session. Save temporary items before quitting.
+5. Press **F8** (Fn + F8 on some keyboards) or click the menu bar or tray icon to show or hide the window. Right-click for the menu. **置顶** keeps the window on top. Esc and the close button hide the conversation and keep the draft. Save temporary items and drafts before quitting.
+
+The desktop window uses WebKit on macOS and the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) on Windows. No separate browser window is needed.
 
 The clipboard limits are 1 MiB of text, 16 MiB of PNG data with at most 24 million pixels, or one regular file of at most 32 MiB. Some sensitive and executable formats are skipped. Clipboard copies do not appear in manual transfer history. Finish pasting a file before another one replaces it.
 
@@ -38,7 +40,7 @@ The TLS channel carries WebRTC signaling. A mutually authenticated direct channe
 
 ## Build
 
-Use Go 1.26 or later. macOS clipboard support requires cgo and Xcode Command Line Tools. Use the packaged app for menu bar support. The embedded UI requires no frontend build step.
+Use Go 1.26 or later. macOS clipboard support requires cgo and Xcode Command Line Tools. On macOS the Go binary alone is a background service. Use the packaged app for the window, menu bar and hotkey. The embedded UI requires no frontend build step.
 
 ```sh
 go test ./...

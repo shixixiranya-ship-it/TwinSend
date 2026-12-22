@@ -216,6 +216,12 @@ func (a *app) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		a.items = rest
+	case "/api/reveal":
+		if a.reveal != nil {
+			a.reveal()
+		} else {
+			http.Error(w, "窗口未就绪", 409)
+		}
 	case "/api/quit":
 		w.WriteHeader(200)
 		select {
@@ -278,26 +284,17 @@ func spawn(command *exec.Cmd) error {
 	return nil
 }
 
-func (s launch) open() {
-	u := "http://127.0.0.1:" + strconv.Itoa(s.Port) + "/#" + s.Token
-	if runtime.GOOS == "windows" {
-		for _, home := range []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles")} {
-			if !filepath.IsAbs(home) {
-				continue
-			}
-			file := filepath.Join(home, "Microsoft", "Edge", "Application", "msedge.exe")
-			if _, e := os.Stat(file); e == nil && spawn(exec.Command(file, "--app="+u)) == nil {
-				return
-			}
-		}
-		if root := os.Getenv("SystemRoot"); filepath.IsAbs(root) {
-			spawn(exec.Command(filepath.Join(root, "System32", "rundll32.exe"), "url.dll,FileProtocolHandler", u))
-		}
-	} else {
-		if _, e := os.Stat("/Applications/Google Chrome.app"); e == nil && spawn(exec.Command("/usr/bin/open", "-na", "Google Chrome", "--args", "--app="+u)) == nil {
-			return
-		}
-		spawn(exec.Command("/usr/bin/open", u))
+// On Windows the existing instance owns its native window. macOS delivers
+// reopen events directly to the app delegate. Never spawn an external browser.
+func (s launch) reveal() {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	req, _ := http.NewRequest("POST", "http://127.0.0.1:"+strconv.Itoa(s.Port)+"/api/reveal", nil)
+	req.Header.Set("X-Session", s.Token)
+	c := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if res, e := c.Do(req); e == nil {
+		res.Body.Close()
 	}
 }
 
@@ -334,7 +331,7 @@ func main() {
 	state := filepath.Join(dir, "local.json")
 	var s launch
 	if b, e := os.ReadFile(state); e == nil && json.Unmarshal(b, &s) == nil && s.alive() {
-		s.open()
+		s.reveal()
 		return
 	}
 	ln, e := net.Listen("tcp4", "127.0.0.1:0")
@@ -384,7 +381,6 @@ func main() {
 	if a.desktop {
 		go runTray(a, s)
 	}
-	s.open()
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sig)

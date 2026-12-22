@@ -15,7 +15,10 @@ for target, arch, cgo in [("darwin", "arm64", "1"), ("windows", "amd64", "0")]:
         if not line:
             continue
         module, base = line.split("|", 1)
-        notices[module] = pathlib.Path(base) / "LICENSE"
+        license_path = pathlib.Path(base) / "LICENSE"
+        if module.startswith("github.com/wailsapp/go-webview2 "):
+            notices[module + " / WebView loader"] = pathlib.Path(base) / "webviewloader" / "LICENSE"
+        notices[module] = license_path if license_path.exists() else license_path.with_suffix(".md")
 with open(sys.argv[1], "w", encoding="utf-8") as dst:
     for name, license_path in sorted(notices.items()):
         dst.write(name + "\n" + "=" * len(name) + "\n\n")

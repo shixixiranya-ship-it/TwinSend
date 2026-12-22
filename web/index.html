@@ -18,6 +18,8 @@
         <h1>双机快传</h1>
         <small class="device" id="self"></small>
         <div class="end" id="status" role="status">启动中</div>
+        <button id="pin" class="quiet" hidden aria-pressed="false" title="窗口置顶" aria-label="窗口置顶">
+        <svg viewBox="0 0 24 24"><path d="M9 4h10l-2 2v6l3 3H8l3-3V6zM14 15v6" transform="rotate(33 12 12)"/></svg><span>置顶</span></button>
         <button class="quiet" id="tools" aria-label="设置和退出">
           <svg viewBox="0 0 24 24">
             <path d="M3 7h4m4 0h10M3 17h10m4 0h4" />
@@ -195,7 +197,7 @@
     </dialog>
     <dialog id="settings">
       <div class="top">
-        <h2>设置 <small>v1.3.0</small></h2>
+        <h2>设置 <small>v1.4.0</small></h2>
         <button class="quiet" id="done">完成</button>
       </div>
       <div id="features">

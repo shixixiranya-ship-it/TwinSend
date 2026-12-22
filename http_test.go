@@ -131,3 +131,23 @@ func TestEmbeddedUI(t *testing.T) {
 	doReq(t, s, a.token, "GET", "/pair.json", nil, nil, 404)
 	doReq(t, s, a.token, "GET", "/api/status", nil, map[string]string{"Origin": "https://example.org"}, 403)
 }
+
+// Only the authenticated launcher is allowed to surface an existing window.
+func TestRevealPanel(t *testing.T) {
+	a := newApp(t.TempDir(), t.TempDir())
+	server := web(t, a)
+	doReq(t, server, a.token, "POST", "/api/reveal", nil, nil, 409)
+	called := 0
+	a.mu.Lock()
+	a.reveal = func() { called++ }
+	a.mu.Unlock()
+	doReq(t, server, "", "POST", "/api/reveal", nil, nil, 403)
+	doReq(t, server, a.token, "GET", "/api/reveal", nil, nil, 404)
+	doReq(t, server, a.token, "POST", "/api/reveal", nil, map[string]string{"Origin": "http://external.invalid"}, 403)
+	doReq(t, server, a.token, "POST", "/api/reveal", nil, nil, 200)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if called != 1 {
+		t.Fatalf("received %d reveal calls, expected 1", called)
+	}
+}

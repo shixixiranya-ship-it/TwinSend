@@ -196,6 +196,7 @@ type header struct {
 }
 
 type app struct {
+	reveal          func()
 	mu              sync.Mutex
 	base, dir, addr string
 	pair            pairInfo

@@ -980,3 +980,37 @@ progress {
     min-width: 58px;
   }
 }
+
+#pin[aria-pressed="true"] {
+  color: var(--blue);
+  background: var(--pale);
+}
+@media (max-width: 640px) {
+  main, .chat main {
+    padding-top: 9px;
+  }
+  header { padding: 0 10px 10px; gap: 5px; }
+  header h1 {font-size: 16px;}
+  .logo { width: 32px; height: 32px; }
+  #tools, #pin { padding: 6px; }
+  #pin { gap: 3px; font-size: 12px; }
+  #status {font-size: 12px; padding: 4px 8px;}
+  #pair { margin: 0 auto; }
+  .hero h2 {font-size: 19px;}
+  .hero p {font-size: 13px;}
+  .hero {margin-bottom: 10px;}
+  #pair .card {padding: 14px; gap: 6px; border-radius: 14px;}
+  #pair .num {width: 26px; height: 26px; font-size: 14px;}
+  #pair .grid {gap: 10px;}
+  .file {max-height: 50px;}
+  .entry {max-width: 96%;}
+  .entry .meta {gap: 7px;}
+  #wait {max-height: 140px;overflow: auto;}
+  .chat .under {gap: 4px;}
+  #message {font-size: 14px;}
+}
+@media (max-width: 405px) {
+  #pin span {display:none;}
+  #drop, #pasteNow, #reset {padding: 7px 6px;}
+  .chat header {gap: 4px;}
+}
